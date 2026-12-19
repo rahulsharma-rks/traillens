@@ -357,17 +357,20 @@ ui("Why TrailLens page is reachable by keyboard and its buttons work", async (pg
 const http = require("http");
 const MIME = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css" };
 function startSite() {
-  const posts = [];
+  const posts = []; const state = { fail: false };
   const server = http.createServer((req, res) => {
     if (req.method === "POST") {   // stands in for Netlify, which stores the submission and serves the action page
       let b = ""; req.on("data", (d) => (b += d));
-      return req.on("end", () => { posts.push({ url: req.url, type: req.headers["content-type"], form: new URLSearchParams(b) }); res.writeHead(303, { Location: "/thanks.html" }); res.end(); });
+      return req.on("end", () => {
+        if (state.fail) { res.writeHead(500); return res.end(); }
+        posts.push({ url: req.url, type: req.headers["content-type"], form: new URLSearchParams(b) }); res.writeHead(303, { Location: "/thanks.html" }); res.end();
+      });
     }
     const f = path.join(ROOT, "web", req.url.split("?")[0].replace(/^\/$/, "/index.html"));
     if (!f.startsWith(path.join(ROOT, "web")) || !fs.existsSync(f)) { res.writeHead(404); return res.end(); }
     res.writeHead(200, { "Content-Type": MIME[path.extname(f)] || "application/octet-stream" }); res.end(fs.readFileSync(f));
   });
-  return new Promise((r) => server.listen(0, "127.0.0.1", () => r({ server, posts, base: `http://127.0.0.1:${server.address().port}` })));
+  return new Promise((r) => server.listen(0, "127.0.0.1", () => r({ server, posts, state, base: `http://127.0.0.1:${server.address().port}` })));
 }
 
 test("direct contact form: markup Netlify needs, validation, real submission, security policy", { skip }, async () => {
@@ -391,13 +394,20 @@ test("direct contact form: markup Netlify needs, validation, real submission, se
     assert.match(await text(pg, "#ct-msg"), /does not look right/); assert.equal(site.posts.length, 0);
 
     await pg.fill("#ct-email", "sam@example.com"); await pg.fill("#ct-name", "Sam"); await pg.selectOption("#ct-topic", "Rule idea or request");
-    await Promise.all([pg.waitForURL("**/thanks.html"), pg.click("#ct-send")]);
-    assert.equal(site.posts.length, 1);
+    await pg.click("#ct-send");
+    await pg.locator("#ct-sent").waitFor({ state: "visible" });
+    assert.equal(site.posts.length, 1); assert.equal(site.posts[0].url, "/");
+    assert.match(site.posts[0].type, /application\/x-www-form-urlencoded/);
     const p = site.posts[0].form;
     assert.equal(p.get("form-name"), "contact"); assert.equal(p.get("topic"), "Rule idea or request"); assert.equal(p.get("name"), "Sam");
     assert.equal(p.get("email"), "sam@example.com"); assert.match(p.get("message"), /new access keys created at night/);
     assert.match(p.get("details"), /^TrailLens 0\.1\.0 \| Mozilla/); assert.equal(p.get("bot-field"), "");
-    assert.match(await text(pg, "h2"), /Thanks, your message was sent/);
+    // the visitor stays on the page: the form is replaced by a confirmation that has focus
+    assert.match(pg.url(), /\/contact\.html$/);
+    assert.match(await text(pg, "#ct-sent"), /Message sent\./);
+    assert.equal(await pg.locator("#contactform").isHidden(), true);
+    assert.equal(await ev(pg, "document.activeElement.id"), "ct-sent");
+    assert.equal(await pg.getAttribute("#ct-sent", "role"), "status");
 
     // the analyser page can still send nothing, and links to the direct form when hosted
     await pg.goto(site.base + "/index.html");
@@ -433,6 +443,7 @@ test("contact page is set up for Netlify reCAPTCHA without loosening the policy 
     assert.match(csp, /script-src 'self' https:\/\/www\.google\.com\/recaptcha\/ https:\/\/www\.gstatic\.com\/recaptcha\//);
     assert.match(csp, /frame-src https:\/\/www\.google\.com\/recaptcha\//);
     assert.ok(!/unsafe-inline|unsafe-eval/.test(csp), csp);
+    assert.match(csp, /connect-src 'self';/);   // background send to this site only, no other host
     for (const page of ["index.html", "privacy.html", "thanks.html"]) {
       await pg.goto(`${site.base}/${page}`);
       const c = await pg.getAttribute("meta[http-equiv=Content-Security-Policy]", "content");
@@ -445,7 +456,7 @@ test("contact page is set up for Netlify reCAPTCHA without loosening the policy 
     await pg.click("#ct-send");
     assert.match(await text(pg, "#ct-msg"), /not a robot/); assert.equal(site.posts.length, 0);
     await pg.evaluate("document.querySelector('[name=g-recaptcha-response]').value = 'token'");
-    await Promise.all([pg.waitForURL("**/thanks.html"), pg.click("#ct-send")]);
+    await pg.click("#ct-send"); await pg.locator("#ct-sent").waitFor({ state: "visible" });
     assert.equal(site.posts.length, 1); assert.equal(site.posts[0].form.get("g-recaptcha-response"), "token");
     assert.deepEqual(errors, []);
   } finally { await ctx.close(); site.server.close(); }
@@ -481,5 +492,53 @@ test("every page has a favicon and the policy allows it", { skip }, async () => 
       assert.ok(icons.every((h) => h.startsWith("data:")), `${page} icons are inline data: URIs, so the img-src policy stays strict`);
     }
     assert.deepEqual(problems, []);
+  } finally { await ctx.close(); site.server.close(); }
+});
+
+test("contact: a failed send keeps the message, shows an error, and allows a retry", { skip }, async () => {
+  const site = await startSite(); site.state.fail = true;
+  const ctx = await browser.newContext(); const pg = await ctx.newPage();
+  try {
+    await pg.goto(site.base + "/contact.html");
+    await pg.fill("#ct-message", "Please keep this text if sending fails."); await pg.click("#ct-send");
+    await pg.locator("#ct-msg.error").waitFor();
+    assert.match(await text(pg, "#ct-msg"), /could not be sent/);
+    assert.equal(await pg.locator("#ct-sent").isHidden(), true);
+    assert.equal(await pg.locator("#contactform").isVisible(), true);
+    assert.equal(await pg.inputValue("#ct-message"), "Please keep this text if sending fails.");
+    assert.equal(await pg.isDisabled("#ct-send"), false); assert.equal(await text(pg, "#ct-send"), "Send message");
+    site.state.fail = false; await pg.click("#ct-send");
+    await pg.locator("#ct-sent").waitFor({ state: "visible" }); assert.equal(site.posts.length, 1);
+  } finally { await ctx.close(); site.server.close(); }
+});
+
+test("contact: double-clicking Send posts once, and 'Send another message' gives a clean form", { skip }, async () => {
+  const site = await startSite();
+  const ctx = await browser.newContext(); const pg = await ctx.newPage();
+  try {
+    await pg.goto(site.base + "/contact.html");
+    await pg.fill("#ct-message", "Only send this one time, please."); await pg.fill("#ct-name", "Sam");
+    await pg.dblclick("#ct-send");
+    await pg.locator("#ct-sent").waitFor({ state: "visible" });
+    assert.equal(site.posts.length, 1);
+    await pg.click("#ct-again");
+    assert.equal(await pg.locator("#contactform").isVisible(), true); assert.equal(await pg.locator("#ct-sent").isHidden(), true);
+    assert.equal(await pg.inputValue("#ct-message"), ""); assert.equal(await pg.inputValue("#ct-name"), "");
+    assert.equal(await text(pg, "#ct-count"), "0 / 3000");
+    assert.equal(await pg.isDisabled("#ct-send"), false);
+    assert.equal(await ev(pg, "document.activeElement.id"), "ct-message");
+  } finally { await ctx.close(); site.server.close(); }
+});
+
+test("contact: without fetch it falls back to a normal form post and the thanks page", { skip }, async () => {
+  const site = await startSite();
+  const ctx = await browser.newContext(); const pg = await ctx.newPage();
+  await pg.addInitScript("delete window.fetch;");
+  try {
+    await pg.goto(site.base + "/contact.html");
+    await pg.fill("#ct-message", "Old browser without fetch sends this.");
+    await Promise.all([pg.waitForURL("**/thanks.html"), pg.click("#ct-send")]);
+    assert.equal(site.posts.length, 1); assert.equal(site.posts[0].form.get("form-name"), "contact");
+    assert.match(await text(pg, "h2"), /Thanks, your message was sent/);
   } finally { await ctx.close(); site.server.close(); }
 });

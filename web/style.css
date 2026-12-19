@@ -266,3 +266,9 @@ dt{font-weight:600;color:var(--muted)}dd{margin:0;word-break:break-all}
 .tablink:hover{color:var(--fg)}
 #ct-offline{margin:.8rem 0}
 .prose{max-width:46rem}.prose h3{margin:1.4rem 0 .4rem}.recaptcha{margin:.8rem 0 .2rem;min-height:1px}
+
+form[hidden],.sent[hidden]{display:none}
+.sent{display:flex;gap:.8rem;align-items:flex-start;margin-top:1rem;padding:1rem 1.2rem;border:1px solid var(--ok);border-left-width:5px;border-radius:12px;background:var(--surface2);color:var(--fg)}
+.sent>svg{flex:none;color:var(--ok);margin-top:.15rem}
+.sent p{margin:.15rem 0}.sent .sent-title{font-weight:700;color:var(--ok)}
+.sent .row{margin-top:.7rem}.sent:focus{outline:none}.sent:focus-visible{outline:2px solid var(--ok);outline-offset:2px}

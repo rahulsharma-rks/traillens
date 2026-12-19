@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<!-- This page is the only one that can send anything, and only its own form, to this site. It also allows Google reCAPTCHA (script and frame) for spam protection. The analyser page (index.html) still blocks every network request. -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' https://www.google.com/recaptcha/ https://www.gstatic.com/recaptcha/; frame-src https://www.google.com/recaptcha/ https://recaptcha.google.com/recaptcha/; style-src 'self'; img-src data:; connect-src 'none'; base-uri 'none'; form-action 'self'">
+<!-- This page is the only one that can send anything, and only its own form, to this site (connect-src 'self' lets the form be sent in the background; it cannot reach any other host). It also allows Google reCAPTCHA (script and frame) for spam protection. The analyser page (index.html) still blocks every network request. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' https://www.google.com/recaptcha/ https://www.gstatic.com/recaptcha/; frame-src https://www.google.com/recaptcha/ https://recaptcha.google.com/recaptcha/; style-src 'self'; img-src data:; connect-src 'self'; base-uri 'none'; form-action 'self'">
 <meta name="color-scheme" content="light dark">
 <title>Contact | TrailLens</title>
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%234f46e5'/%3E%3Cstop offset='1' stop-color='%230891b2'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='40' height='40' rx='10' fill='url(%23g)'/%3E%3Ccircle cx='18' cy='18' r='8' fill='none' stroke='%23fff' stroke-width='3'/%3E%3Cpath d='M24 24l7 7' stroke='%23fff' stroke-width='3.4' stroke-linecap='round'/%3E%3Cpath d='M13.5 16.5h9M13.5 20h6' stroke='%23fff' stroke-width='2' stroke-linecap='round' opacity='.85'/%3E%3C/svg%3E">
@@ -71,6 +71,15 @@
     </div>
     <p id="ct-msg" class="muted" role="status"></p>
   </form>
+
+  <div id="ct-sent" class="sent" role="status" tabindex="-1" hidden>
+    <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="10" fill="currentColor"/><path d="M7.5 12.5l3 3 6-6.5" fill="none" stroke="var(--surface)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    <div>
+      <p class="sent-title">Message sent.</p>
+      <p>Thanks for reaching out. If you left an email address, I will reply as soon as I can.</p>
+      <p class="row"><button id="ct-again" type="button">Send another message</button> <a class="btnlink" href="index.html">Back to the app</a></p>
+    </div>
+  </div>
 </main>
 
 <footer class="wrap foot">
