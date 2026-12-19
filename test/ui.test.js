@@ -467,3 +467,19 @@ test("privacy note exists, matches what the app does, and is linked from every p
     }
   } finally { await ctx.close(); site.server.close(); }
 });
+
+test("every page has a favicon and the policy allows it", { skip }, async () => {
+  const site = await startSite();
+  const ctx = await browser.newContext(); const pg = await ctx.newPage();
+  const problems = [];
+  pg.on("console", (m) => { if (/content security policy|refused to/i.test(m.text())) problems.push(m.text()); });
+  try {
+    for (const page of ["index.html", "contact.html", "privacy.html", "thanks.html"]) {
+      await pg.goto(`${site.base}/${page}`);
+      const icons = await pg.$$eval("link[rel~='icon']", (ls) => ls.map((l) => l.href.slice(0, 22)));
+      assert.ok(icons.length >= 1, `${page} has an icon link`);
+      assert.ok(icons.every((h) => h.startsWith("data:")), `${page} icons are inline data: URIs, so the img-src policy stays strict`);
+    }
+    assert.deepEqual(problems, []);
+  } finally { await ctx.close(); site.server.close(); }
+});
