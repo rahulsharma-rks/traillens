@@ -2,6 +2,15 @@
 
 Open an exported AWS CloudTrail file, see who changed what, and which changes made the account less safe. No account connection, no database, no upload.
 
+**[Live demo](https://traillens-cloudtrail.netlify.app)** (uses synthetic data, press "Try the synthetic sample")
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/img/timeline-dark.png">
+  <img alt="TrailLens timeline showing risk-flagged AWS events, severity counts and an activity strip" src="docs/img/timeline-light.png">
+</picture>
+
+Everything runs in your browser. Your logs are never uploaded.
+
 ## Try it
 
 Open `web/index.html` in a browser, or host the `web/` folder on any static host (GitHub Pages, Netlify, S3). Drop a CloudTrail export anywhere on the page (`.json`, `.json.gz`, JSON lines, several files at once) or press "Try the synthetic sample".
