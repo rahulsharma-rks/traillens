@@ -21,7 +21,8 @@ const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), "tl-ui-"));
 
 let chromium;
 try { ({ chromium } = require("playwright-core")); } catch (e) { /* not installed */ }
-const skip = !CHROME || !chromium ? "no Chrome/Chromium or playwright-core available" : false;
+const skip = !chromium ? "playwright-core is not installed (run npm install)"
+  : !CHROME ? "no Chrome/Chromium found (set CHROME=/path/to/chrome)" : false;
 
 let browser;
 test.before(async () => { if (!skip) browser = await chromium.launch({ executablePath: CHROME, args: ["--no-sandbox"] }); });
@@ -456,7 +457,10 @@ test("privacy note exists, matches what the app does, and is linked from every p
   try {
     await pg.goto(site.base + "/privacy.html");
     const body = await text(pg, "main");
-    for (const must of ["90 days", "rksharma.3195@gmail.com", "reCAPTCHA", "local storage", "Netlify"]) assert.ok(body.includes(must), must);
+    for (const must of ["90 days", "reCAPTCHA", "local storage", "Netlify"]) assert.ok(body.includes(must), must);
+    // the contact address may be shown as text or only as a mailto: link
+    const mail = await pg.getAttribute("main a[href^='mailto:']", "href");
+    assert.equal(mail, "mailto:rksharma.3195@gmail.com", "privacy page links to the contact email");
     for (const page of ["index.html", "contact.html", "thanks.html"]) {
       await pg.goto(`${site.base}/${page}`);
       assert.equal(await pg.getAttribute("footer a[href='privacy.html']", "href"), "privacy.html", page);
