@@ -1,0 +1,53 @@
+# Three example rules that use nested conditions. Import this file on the Rules screen.
+# They are written for the synthetic sample: the "office" network is 203.0.113.0/24.
+
+# 1. Remote-admin ports (SSH/RDP) opened to the whole internet.
+#    Lists are searched with [*]: the rule fires if ANY permission entry matches.
+- id: MY-101
+  name: SSH or RDP opened to the internet
+  severity: high
+  description: "{actor} opened SSH/RDP on {resource} to the whole internet from {source_ip}."
+  events: [AuthorizeSecurityGroupIngress]
+  source: ec2.amazonaws.com
+  when:
+    all:
+      - any:
+          - { path: "requestParameters.ipPermissions.items[*].fromPort", op: equals, value: 22 }
+          - { path: "requestParameters.ipPermissions.items[*].fromPort", op: equals, value: 3389 }
+      - any:
+          - { path: "requestParameters.ipPermissions.items[*].ipRanges.items[*].cidrIp", op: equals, value: "0.0.0.0/0" }
+          - { path: "requestParameters.ipPermissions.items[*].ipv6Ranges.items[*].cidrIpv6", op: equals, value: "::/0" }
+  tags: [network, ssh, rdp]
+
+# 2. IAM changes from outside the office network. include_failed also flags
+#    attempts that were denied, because someone trying is worth knowing about.
+- id: MY-102
+  name: IAM change from outside the office network
+  severity: high
+  description: "{actor} ran {action} on {resource} from {source_ip}, which is outside the office range."
+  events: [CreateUser, AttachUserPolicy, PutUserPolicy, CreateAccessKey]
+  source: iam.amazonaws.com
+  include_failed: true
+  when:
+    not:
+      path: sourceIPAddress
+      op: startswith
+      value: "203.0.113."
+  tags: [iam, network]
+
+# 3. Data-exposure changes by anyone except the platform admin.
+#    Combines an event list, a user exclusion, and an any-of group of signals.
+- id: MY-103
+  name: Possible data exposure by a non-admin
+  severity: critical
+  description: "{actor} ran {action} on {resource}. This can make data public or reachable from outside."
+  events: [PutBucketPolicy, DeleteBucketPublicAccessBlock, ModifySnapshotAttribute, ModifyDBInstance]
+  when:
+    all:
+      - { path: "userIdentity.type", op: equals, value: IAMUser }
+      - not: { path: "userIdentity.userName", op: in, value: [asha.devops] }
+      - any:
+          - { path: "requestParameters.bucketName", op: exists }
+          - { path: "requestParameters.publiclyAccessible", op: equals, value: true }
+          - { path: "requestParameters.attributeType", op: regex, value: "^CREATE_VOLUME" }
+  tags: [data, s3, ebs, rds]

@@ -1,0 +1,32 @@
+# Someone turning off the things that watch the account.
+- id: TL-012
+  name: CloudTrail logging stopped or trail deleted
+  severity: critical
+  description: "{actor} ran {action} on trail {resource}. Audit logging may no longer be complete."
+  events: [StopLogging, DeleteTrail]
+  source: cloudtrail.amazonaws.com
+  tags: [logging, defense-evasion]
+
+- id: TL-013
+  name: AWS Config recorder stopped or deleted
+  severity: high
+  description: "{actor} ran {action}, so configuration changes may no longer be recorded."
+  events: [StopConfigurationRecorder, DeleteConfigurationRecorder]
+  source: config.amazonaws.com
+  tags: [logging, defense-evasion]
+
+- id: TL-014
+  name: GuardDuty detector deleted
+  severity: high
+  description: "{actor} deleted GuardDuty detector {resource}, turning off threat detection."
+  events: [DeleteDetector]
+  source: guardduty.amazonaws.com
+  tags: [detection, defense-evasion]
+
+- id: TL-015
+  name: KMS key disabled or scheduled for deletion
+  severity: high
+  description: "{actor} ran {action} on KMS key {resource}. Data encrypted with it may become unreadable."
+  events: [ScheduleKeyDeletion, DisableKey]
+  source: kms.amazonaws.com
+  tags: [kms, destruction]

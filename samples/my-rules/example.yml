@@ -1,0 +1,9 @@
+# An example custom rule. Import it on the Rules screen of the web app,
+# or copy it into rules/ and run `npm run build` to ship it with the project.
+- id: EXAMPLE-001
+  name: Bucket created or deleted
+  severity: low
+  description: "{actor} ran {action} on bucket {resource}. Confirm this bucket change was expected."
+  events: [CreateBucket, DeleteBucket]
+  source: s3.amazonaws.com
+  tags: [s3, example]

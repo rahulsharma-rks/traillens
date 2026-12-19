@@ -1,0 +1,15 @@
+# Real audit logs must never be committed. Only samples/ (synthetic) is allowed.
+*.json.gz
+*.jsonl
+AWSLogs/
+CloudTrail*/
+*cloudtrail*.json
+*CloudTrail*.json
+exports/
+private/
+!samples/*.json
+
+# Tooling
+node_modules/
+.env
+*.pem

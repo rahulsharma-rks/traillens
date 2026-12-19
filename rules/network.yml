@@ -1,0 +1,40 @@
+# Network exposure rules.
+- id: TL-001
+  name: Security group opened to the internet
+  severity: high
+  description: "{actor} opened inbound access on security group {resource} to the whole internet (0.0.0.0/0 or ::/0)."
+  events: [AuthorizeSecurityGroupIngress]
+  source: ec2.amazonaws.com
+  when:
+    any:
+      - path: requestParameters.ipPermissions.items[*].ipRanges.items[*].cidrIp
+        op: equals
+        value: "0.0.0.0/0"
+      - path: requestParameters.ipPermissions.items[*].ipv6Ranges.items[*].cidrIpv6
+        op: equals
+        value: "::/0"
+  tags: [network, exposure]
+
+- id: TL-010
+  name: EBS snapshot made public
+  severity: high
+  description: "{actor} shared EBS snapshot {resource} with all AWS accounts."
+  events: [ModifySnapshotAttribute]
+  source: ec2.amazonaws.com
+  when:
+    path: requestParameters.createVolumePermission.add.items[*].group
+    op: equals
+    value: all
+  tags: [data, exposure]
+
+- id: TL-011
+  name: RDS instance made publicly accessible
+  severity: medium
+  description: "{actor} set RDS instance {resource} to publicly accessible."
+  events: [ModifyDBInstance]
+  source: rds.amazonaws.com
+  when:
+    path: requestParameters.publiclyAccessible
+    op: equals
+    value: true
+  tags: [network, exposure]

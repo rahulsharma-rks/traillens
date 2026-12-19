@@ -1,0 +1,16 @@
+# S3 exposure rules.
+- id: TL-016
+  name: S3 public access block removed
+  severity: high
+  description: "{actor} removed the public access block on bucket {resource}, allowing public ACLs or policies."
+  events: [DeleteBucketPublicAccessBlock]
+  source: s3.amazonaws.com
+  tags: [s3, exposure]
+
+- id: TL-017
+  name: S3 bucket policy changed
+  severity: medium
+  description: "{actor} replaced the bucket policy on {resource}. Review who the new policy grants access to."
+  events: [PutBucketPolicy]
+  source: s3.amazonaws.com
+  tags: [s3]

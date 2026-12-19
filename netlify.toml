@@ -1,0 +1,13 @@
+# Deploy the web/ folder as a static site. Netlify finds the contact form in web/contact.html
+# at deploy time (data-netlify="true"); read submissions and set up email notifications under
+# Site configuration > Forms in the Netlify dashboard.
+[build]
+  publish = "web"
+  command = "npm run build"
+
+[[headers]]
+  for = "/*"
+  [headers.values]
+    X-Content-Type-Options = "nosniff"
+    Referrer-Policy = "no-referrer"
+    X-Frame-Options = "DENY"

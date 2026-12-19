@@ -1,0 +1,89 @@
+# Identity and access rules.
+- id: TL-003
+  name: Administrator policy attached
+  severity: critical
+  description: "{actor} attached the AdministratorAccess managed policy to {resource}, granting full account control."
+  events: [AttachUserPolicy, AttachRolePolicy, AttachGroupPolicy]
+  source: iam.amazonaws.com
+  when:
+    path: requestParameters.policyArn
+    op: endswith
+    value: "/AdministratorAccess"
+  tags: [iam, privilege-escalation]
+
+- id: TL-004
+  name: Inline policy allows all actions
+  severity: high
+  description: "{actor} wrote an inline policy on {resource} that allows Action \"*\"."
+  events: [PutUserPolicy, PutRolePolicy, PutGroupPolicy]
+  source: iam.amazonaws.com
+  when:
+    all:
+      - path: requestParameters.policyDocument
+        op: regex
+        value: '"Effect"\s*:\s*"Allow"'
+      - path: requestParameters.policyDocument
+        op: regex
+        value: '"Action"\s*:\s*"\*"'
+  tags: [iam, privilege-escalation]
+
+- id: TL-005
+  name: Access key created
+  severity: medium
+  description: "{actor} created a long-lived access key for {resource}. Confirm this was expected."
+  events: [CreateAccessKey]
+  source: iam.amazonaws.com
+  tags: [iam, credentials]
+
+- id: TL-006
+  name: IAM user created
+  severity: low
+  description: "{actor} created the IAM user {resource}."
+  events: [CreateUser]
+  source: iam.amazonaws.com
+  tags: [iam]
+
+- id: TL-007
+  name: MFA device removed
+  severity: high
+  description: "{actor} deactivated or deleted an MFA device ({resource}), weakening sign-in protection."
+  events: [DeactivateMFADevice, DeleteVirtualMFADevice]
+  source: iam.amazonaws.com
+  tags: [iam, mfa]
+
+- id: TL-008
+  name: Console sign-in without MFA
+  severity: medium
+  description: "{actor} signed in to the console from {source_ip} without MFA."
+  events: [ConsoleLogin]
+  when:
+    all:
+      - path: additionalEventData.MFAUsed
+        op: equals
+        value: "No"
+      - path: responseElements.ConsoleLogin
+        op: equals
+        value: "Success"
+  tags: [iam, mfa]
+
+- id: TL-002
+  name: Root account used
+  severity: high
+  description: "The root account performed {action} from {source_ip}. Root should be reserved for rare break-glass tasks."
+  when:
+    all:
+      - path: userIdentity.type
+        op: equals
+        value: Root
+      - path: eventType
+        op: not_equals
+        value: AwsServiceEvent
+  tags: [iam, root]
+
+- id: TL-009
+  name: Account password policy deleted
+  severity: medium
+  description: "{actor} deleted the account password policy."
+  events: [DeleteAccountPasswordPolicy]
+  source: iam.amazonaws.com
+  tags: [iam]
