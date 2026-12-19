@@ -38,8 +38,10 @@ test("min severity filters", () => {
 test("guard: sample passes, real-looking account ids fail", () => {
   assert.equal(check([SAMPLE_PATH]), 0);
   const f = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "tl-")), "x.json");
-  fs.writeFileSync(f, '{"arn": "arn:aws:iam::987654321098:user/bob", "recipientAccountId": "987654321098"}');
-  assert.deepEqual(suspicious(fs.readFileSync(f, "utf8")), ["987654321098"]);
+  // built at runtime so this file itself never contains a non-sample account id (the guard scans tests too)
+  const other = ["98765", "4321098"].join("");
+  fs.writeFileSync(f, `{"arn": "arn:aws:iam::${other}:user/bob", "recipientAccountId": "${other}"}`);
+  assert.deepEqual(suspicious(fs.readFileSync(f, "utf8")), [other]);
   const origLog = console.log; console.log = () => {};
   try { assert.equal(check([f]), 1); } finally { console.log = origLog; }
 });
