@@ -320,7 +320,9 @@
     };
   }
 
-  var api = { normalizeRule: normalizeRule, validateRule: validateRule, ruleToYaml: ruleToYaml, OPERATORS: OPERATORS, SEVERITIES: SEVERITIES, RANK: RANK, recordsFromText: recordsFromText, normalize: normalize, analyze: analyze,
-    topSeverity: topSeverity, toMarkdown: toMarkdown, toHtml: toHtml, summary: summary, select: select };
+  var api = {
+    normalizeRule: normalizeRule, validateRule: validateRule, ruleToYaml: ruleToYaml, OPERATORS: OPERATORS, SEVERITIES: SEVERITIES, RANK: RANK, recordsFromText: recordsFromText, normalize: normalize, analyze: analyze,
+    topSeverity: topSeverity, toMarkdown: toMarkdown, toHtml: toHtml, summary: summary, select: select
+  };
   if (typeof module !== "undefined" && module.exports) module.exports = api; else root.TrailLens = api;
 })(typeof window !== "undefined" ? window : this);

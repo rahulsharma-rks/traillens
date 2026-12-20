@@ -261,7 +261,7 @@
     var actors = {}; evs.forEach(function (e) { actors[e.actor] = 1; });
     var t0 = evs.length ? Date.parse(evs[0].time) : NaN, t1 = evs.length ? Date.parse(evs[evs.length - 1].time) : NaN;
     [[String(evs.length), "Events analysed"], [flagged + (evs.length ? " (" + Math.round(flagged * 100 / evs.length) + "%)" : ""), "Flagged as risky"],
-      [String(Object.keys(actors).length), "Distinct actors"], [isNaN(t1 - t0) ? "-" : spanText(t1 - t0), "Time covered"]].forEach(function (p) {
+    [String(Object.keys(actors).length), "Distinct actors"], [isNaN(t1 - t0) ? "-" : spanText(t1 - t0), "Time covered"]].forEach(function (p) {
       box.appendChild(h("div", { "class": "stat" }, [h("span", { "class": "n", text: p[0] }), h("span", { "class": "l", text: p[1] })]));
     });
   }
@@ -565,7 +565,7 @@
 
   /* ----- rule builder ----- */
   var OP_LABEL = [["equals", "is"], ["not_equals", "is not"], ["in", "is one of (comma separated)"], ["contains", "contains"], ["startswith", "starts with"],
-    ["endswith", "ends with"], ["regex", "matches regex"], ["exists", "is present"], ["not_exists", "is absent"]];
+  ["endswith", "ends with"], ["regex", "matches regex"], ["exists", "is present"], ["not_exists", "is absent"]];
 
   function addCondRow(c) {
     c = c || {};
@@ -686,8 +686,10 @@
   });
   $("dl-custom").addEventListener("click", function () { download("traillens-my-rules.yml", state.custom.map(function (r) { return "- " + TL.ruleToYaml(r).trimEnd().split("\n").join("\n  ") + "\n"; }).join("\n"), "text/yaml"); });
   $("dl-example").addEventListener("click", function () {
-    var ex = { id: "EXAMPLE-001", name: "Bucket created or deleted", severity: "low", description: "{actor} ran {action} on bucket {resource}. Confirm this bucket change was expected.",
-      events: ["CreateBucket", "DeleteBucket"], source: "s3.amazonaws.com", include_failed: false, tags: ["s3", "example"] };
+    var ex = {
+      id: "EXAMPLE-001", name: "Bucket created or deleted", severity: "low", description: "{actor} ran {action} on bucket {resource}. Confirm this bucket change was expected.",
+      events: ["CreateBucket", "DeleteBucket"], source: "s3.amazonaws.com", include_failed: false, tags: ["s3", "example"]
+    };
     download("traillens-example-rule.yml", "# Example TrailLens rule. Import it on the Rules screen of the web app\n- " + TL.ruleToYaml(ex).trimEnd().split("\n").join("\n  ") + "\n", "text/yaml");
   });
   $("dl-sample").addEventListener("click", function () {

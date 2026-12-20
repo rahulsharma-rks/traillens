@@ -42,6 +42,6 @@ test("guard: sample passes, real-looking account ids fail", () => {
   const other = ["98765", "4321098"].join("");
   fs.writeFileSync(f, `{"arn": "arn:aws:iam::${other}:user/bob", "recipientAccountId": "${other}"}`);
   assert.deepEqual(suspicious(fs.readFileSync(f, "utf8")), [other]);
-  const origLog = console.log; console.log = () => {};
+  const origLog = console.log; console.log = () => { };
   try { assert.equal(check([f]), 1); } finally { console.log = origLog; }
 });

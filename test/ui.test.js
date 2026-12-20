@@ -46,7 +46,7 @@ const loadSample = async (pg) => { await pg.click("#sample"); await pg.waitForSe
 const text = (pg, sel) => pg.innerText(sel);
 const count = (pg, sel) => pg.locator(sel).count();
 const ev = (pg, expr) => pg.evaluate(expr);
-async function eventually(fn, ms = 3000) { const t = Date.now(); for (;;) { try { return await fn(); } catch (e) { if (Date.now() - t > ms) throw e; await new Promise((r) => setTimeout(r, 50)); } } }
+async function eventually(fn, ms = 3000) { const t = Date.now(); for (; ;) { try { return await fn(); } catch (e) { if (Date.now() - t > ms) throw e; await new Promise((r) => setTimeout(r, 50)); } } }
 
 ui("flagged rows show the explanation sentence inline", async (pg) => {
   await loadSample(pg);
