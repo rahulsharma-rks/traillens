@@ -7,6 +7,10 @@ updates:
     groups:
       dev-tools:
         patterns: ["*"]
+    ignore:
+      # The app bundles js-yaml 4. Version 5 needs its own change and testing.
+      - dependency-name: js-yaml
+        update-types: ["version-update:semver-major"]
   - package-ecosystem: github-actions
     directory: /
     schedule:
