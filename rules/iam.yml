@@ -10,11 +10,13 @@
     op: endswith
     value: "/AdministratorAccess"
   tags: [iam, privilege-escalation]
+  attack: [T1098.003]
+  tactics: [persistence, privilege-escalation]
 
 - id: TL-004
   name: Inline policy allows all actions
   severity: high
-  description: "{actor} wrote an inline policy on {resource} that allows Action \"*\"."
+  description: "{actor} wrote an inline policy on {resource} that allows every action, or every IAM action."
   events: [PutUserPolicy, PutRolePolicy, PutGroupPolicy]
   source: iam.amazonaws.com
   when:
@@ -24,8 +26,10 @@
         value: '"Effect"\s*:\s*"Allow"'
       - path: requestParameters.policyDocument
         op: regex
-        value: '"Action"\s*:\s*"\*"'
+        value: '"Action"\s*:\s*(\[[^\]]*)?"(\*|iam:\*)"'
   tags: [iam, privilege-escalation]
+  attack: [T1098.003]
+  tactics: [persistence, privilege-escalation]
 
 - id: TL-005
   name: Access key created
@@ -34,6 +38,8 @@
   events: [CreateAccessKey]
   source: iam.amazonaws.com
   tags: [iam, credentials]
+  attack: [T1098.001]
+  tactics: [persistence, privilege-escalation]
 
 - id: TL-006
   name: IAM user created
@@ -42,6 +48,8 @@
   events: [CreateUser]
   source: iam.amazonaws.com
   tags: [iam]
+  attack: [T1136.003]
+  tactics: [persistence]
 
 - id: TL-007
   name: MFA device removed
@@ -50,14 +58,20 @@
   events: [DeactivateMFADevice, DeleteVirtualMFADevice]
   source: iam.amazonaws.com
   tags: [iam, mfa]
+  attack: [T1556.006]
+  tactics: [persistence, defense-impairment, credential-access]
 
 - id: TL-008
   name: Console sign-in without MFA
   severity: medium
   description: "{actor} signed in to the console from {source_ip} without MFA."
   events: [ConsoleLogin]
+  # Federated and Identity Center sign-ins do MFA at the identity provider, so CloudTrail typically reports MFAUsed "No" for them.
   when:
     all:
+      - path: userIdentity.type
+        op: in
+        value: [IAMUser, Root]
       - path: additionalEventData.MFAUsed
         op: equals
         value: "No"
@@ -79,6 +93,8 @@
         op: not_equals
         value: AwsServiceEvent
   tags: [iam, root]
+  attack: [T1078.004]
+  tactics: [initial-access, privilege-escalation]
 
 - id: TL-009
   name: Account password policy deleted
@@ -87,3 +103,70 @@
   events: [DeleteAccountPasswordPolicy]
   source: iam.amazonaws.com
   tags: [iam]
+
+- id: TL-018
+  name: Role can be assumed by anyone
+  severity: high
+  description: "{actor} set a trust policy on role {resource} with a wildcard principal. Unless a condition limits it, any AWS account can assume the role."
+  events: [CreateRole, UpdateAssumeRolePolicy]
+  source: iam.amazonaws.com
+  when:
+    any:
+      - path: requestParameters.policyDocument
+        op: regex
+        value: '"(Principal|AWS)"\s*:\s*(\[\s*)?"\*"'
+      - path: requestParameters.assumeRolePolicyDocument
+        op: regex
+        value: '"(Principal|AWS)"\s*:\s*(\[\s*)?"\*"'
+  tags: [iam, exposure]
+  attack: [T1098]
+  tactics: [persistence, privilege-escalation]
+
+- id: TL-019
+  name: Console password set for another user
+  severity: medium
+  description: "{actor} set a console password for {resource} ({action}). Confirm this was expected."
+  events: [CreateLoginProfile, UpdateLoginProfile]
+  source: iam.amazonaws.com
+  tags: [iam, credentials]
+  attack: [T1098.001]
+  tactics: [persistence, privilege-escalation]
+
+- id: TL-020
+  name: Managed policy allows all actions
+  severity: high
+  description: "{actor} ran {action} on {resource} with a policy that allows every action, or every IAM action."
+  events: [CreatePolicy, CreatePolicyVersion]
+  source: iam.amazonaws.com
+  when:
+    all:
+      - path: requestParameters.policyDocument
+        op: regex
+        value: '"Effect"\s*:\s*"Allow"'
+      - path: requestParameters.policyDocument
+        op: regex
+        value: '"Action"\s*:\s*(\[[^\]]*)?"(\*|iam:\*)"'
+  tags: [iam, privilege-escalation]
+  attack: [T1098.003]
+  tactics: [persistence, privilege-escalation]
+
+- id: TL-034
+  name: Root access key created
+  severity: critical
+  description: "The root account created an access key for itself from {source_ip}. Root keys have unlimited rights; delete the key and find out who made it."
+  events: [CreateAccessKey]
+  source: iam.amazonaws.com
+  when:
+    all:
+      - path: userIdentity.type
+        op: equals
+        value: Root
+      - any:
+          - path: requestParameters.userName
+            op: not_exists
+          - path: requestParameters.userName
+            op: equals
+            value: root
+  tags: [iam, root, credentials]
+  attack: [T1098.001]
+  tactics: [persistence, privilege-escalation]

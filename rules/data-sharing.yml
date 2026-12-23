@@ -1,0 +1,83 @@
+# Data or code shared outside the account.
+- id: TL-029
+  name: AMI made public
+  severity: high
+  description: "{actor} shared AMI {resource} with all AWS accounts."
+  events: [ModifyImageAttribute]
+  source: ec2.amazonaws.com
+  when:
+    path: requestParameters.launchPermission.add.items[*].group
+    op: equals
+    value: all
+  tags: [data, exposure]
+  attack: [T1537]
+  tactics: [exfiltration]
+
+- id: TL-030
+  name: RDS snapshot made public
+  severity: high
+  description: "{actor} shared database snapshot {resource} with all AWS accounts."
+  events: [ModifyDBSnapshotAttribute, ModifyDBClusterSnapshotAttribute]
+  source: rds.amazonaws.com
+  when:
+    path: requestParameters.valuesToAdd[*]
+    op: equals
+    value: all
+  tags: [data, exposure]
+  attack: [T1537]
+  tactics: [exfiltration]
+
+- id: TL-031
+  name: Lambda function can be invoked by anyone
+  severity: high
+  description: "{actor} allowed any principal to invoke Lambda function {resource}. Unless a condition limits it, the function is public."
+  events: [AddPermission20150331v2]
+  source: lambda.amazonaws.com
+  when:
+    path: requestParameters.principal
+    op: equals
+    value: "*"
+  tags: [lambda, exposure]
+
+# Accounts you trust can be listed on the Rules screen; sharing with them is then quieted.
+- id: TL-041
+  name: Data shared with another account
+  severity: high
+  description: "{actor} gave AWS account {accounts} access to {resource}. If you know this account, add it to the accounts you trust."
+  events:
+    [
+      ModifySnapshotAttribute,
+      ModifyImageAttribute,
+      ModifyDBSnapshotAttribute,
+      ModifyDBClusterSnapshotAttribute,
+      PutBucketPolicy,
+    ]
+  when:
+    any:
+      - path: requestParameters.createVolumePermission.add.items[*].userId
+        op: outside_account
+      - path: requestParameters.launchPermission.add.items[*].userId
+        op: outside_account
+      - path: requestParameters.valuesToAdd[*]
+        op: outside_account
+      - path: requestParameters.bucketPolicy
+        op: outside_account
+  tags: [data, exposure]
+  attack: [T1537]
+  tactics: [exfiltration]
+
+- id: TL-042
+  name: Role opened to another account
+  severity: high
+  description: "{actor} allowed AWS account {accounts} to assume role {resource}. If you know this account, add it to the accounts you trust."
+  events: [CreateRole, UpdateAssumeRolePolicy]
+  source: iam.amazonaws.com
+  when:
+    any:
+      - path: requestParameters.policyDocument
+        op: outside_account
+      - path: requestParameters.assumeRolePolicyDocument
+        op: outside_account
+  tags: [iam, exposure]
+  attack: [T1098]
+  tactics: [persistence, privilege-escalation]

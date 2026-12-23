@@ -13,3 +13,7 @@ private/
 node_modules/
 .env
 *.pem
+
+# Editor and macOS files
+.DS_Store
+*.code-workspace

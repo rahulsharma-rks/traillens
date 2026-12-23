@@ -14,3 +14,22 @@
   events: [PutBucketPolicy]
   source: s3.amazonaws.com
   tags: [s3]
+
+- id: TL-022
+  name: Account-wide S3 public access block removed
+  severity: high
+  description: "{actor} removed the S3 public access block for the whole account, so any bucket can be made public."
+  events: [DeleteAccountPublicAccessBlock]
+  source: s3.amazonaws.com
+  tags: [s3, exposure]
+
+- id: TL-033
+  name: S3 bucket opened to everyone
+  severity: high
+  description: "{actor} set a policy on bucket {resource} that lets anyone on the internet use it, unless a public access block stops it."
+  events: [PutBucketPolicy]
+  source: s3.amazonaws.com
+  when:
+    path: requestParameters.bucketPolicy
+    op: public_policy
+  tags: [s3, exposure]

@@ -1,0 +1,32 @@
+name: Noisy rule
+description: A built-in rule flags things that are normal
+labels: [rule-noise]
+body:
+  - type: input
+    id: rule
+    attributes:
+      label: Which rule?
+      description: "The ID, for example TL-008"
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What does it flag that it should not?
+      description: Describe the activity in words. Please do not paste real events.
+    validations:
+      required: true
+  - type: input
+    id: rate
+    attributes:
+      label: Roughly how often?
+      description: "For example, 200 flags in a week, 2 of them useful"
+    validations:
+      required: false
+  - type: checkboxes
+    id: safe
+    attributes:
+      label: No real log data
+      options:
+        - label: I replaced account IDs, names, ARNs, IP addresses and resource names, or left them out.
+          required: true

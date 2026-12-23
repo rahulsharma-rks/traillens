@@ -1,0 +1,32 @@
+name: File will not load
+description: An export fails to load or loads incorrectly
+labels: [bug]
+body:
+  - type: input
+    id: source
+    attributes:
+      label: Where did the file come from?
+      description: "For example, S3 log file, console JSON or CSV, Athena, CloudTrail Lake"
+    validations:
+      required: true
+  - type: textarea
+    id: msg
+    attributes:
+      label: What did TrailLens say, or what looked wrong?
+      description: Copy the message with any names removed.
+    validations:
+      required: true
+  - type: input
+    id: env
+    attributes:
+      label: Browser and rough file size
+      description: "For example, Safari 26, 40 MB"
+    validations:
+      required: false
+  - type: checkboxes
+    id: safe
+    attributes:
+      label: No real log data
+      options:
+        - label: I replaced account IDs, names, ARNs, IP addresses and resource names, or left them out.
+          required: true

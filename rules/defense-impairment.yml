@@ -1,0 +1,130 @@
+# Someone turning off the things that watch the account.
+- id: TL-012
+  name: CloudTrail logging stopped or trail deleted
+  severity: critical
+  description: "{actor} ran {action} on trail {resource}. Audit logging may no longer be complete."
+  events: [StopLogging, DeleteTrail]
+  source: cloudtrail.amazonaws.com
+  tags: [logging]
+  attack: [T1685.002]
+  tactics: [defense-impairment]
+
+- id: TL-013
+  name: AWS Config recorder stopped or deleted
+  severity: high
+  description: "{actor} ran {action}, so configuration changes may no longer be recorded."
+  events: [StopConfigurationRecorder, DeleteConfigurationRecorder]
+  source: config.amazonaws.com
+  tags: [logging]
+  attack: [T1685]
+  tactics: [defense-impairment]
+
+- id: TL-014
+  name: GuardDuty detector deleted
+  severity: high
+  description: "{actor} deleted GuardDuty detector {resource}, turning off threat detection."
+  events: [DeleteDetector]
+  source: guardduty.amazonaws.com
+  tags: [detection]
+  attack: [T1685]
+  tactics: [defense-impairment]
+
+- id: TL-015
+  name: KMS key disabled or scheduled for deletion
+  severity: high
+  description: "{actor} ran {action} on KMS key {resource}. Data encrypted with it may become unreadable."
+  events: [ScheduleKeyDeletion, DisableKey]
+  source: kms.amazonaws.com
+  tags: [kms, destruction]
+  attack: [T1485]
+  tactics: [impact]
+
+- id: TL-023
+  name: VPC flow logs deleted
+  severity: high
+  description: "{actor} deleted VPC flow logs, so network traffic may no longer be recorded."
+  events: [DeleteFlowLogs]
+  source: ec2.amazonaws.com
+  tags: [logging]
+  attack: [T1685.002]
+  tactics: [defense-impairment]
+
+- id: TL-024
+  name: CloudWatch log group deleted
+  severity: medium
+  description: "{actor} deleted log group {resource} and everything stored in it."
+  events: [DeleteLogGroup]
+  source: logs.amazonaws.com
+  tags: [logging]
+  attack: [T1685.002]
+  tactics: [defense-impairment]
+
+- id: TL-025
+  name: CloudTrail coverage reduced
+  severity: medium
+  description: "{actor} ran {action} on trail {resource} with settings that record less, or send the logs to another bucket. Check that it still covers what you rely on."
+  events: [UpdateTrail, PutEventSelectors]
+  source: cloudtrail.amazonaws.com
+  # Trails are updated for many harmless reasons, so only settings that weaken them count.
+  when:
+    any:
+      - { path: requestParameters.isMultiRegionTrail, op: equals, value: false }
+      - { path: requestParameters.includeGlobalServiceEvents, op: equals, value: false }
+      - { path: requestParameters.enableLogFileValidation, op: equals, value: false }
+      - { path: requestParameters.s3BucketName, op: exists }
+      - {
+          path: "requestParameters.eventSelectors[*].includeManagementEvents",
+          op: equals,
+          value: false,
+        }
+      - {
+          path: "requestParameters.eventSelectors[*].readWriteType",
+          op: in,
+          value: [ReadOnly, WriteOnly],
+        }
+      - { path: "requestParameters.eventSelectors[*].excludeManagementEventSources[*]", op: exists }
+      - all:
+          - { path: "requestParameters.advancedEventSelectors[*].fieldSelectors[*]", op: exists }
+          - not:
+              {
+                path: "requestParameters.advancedEventSelectors[*].fieldSelectors[*].equals[*]",
+                op: equals,
+                value: Management,
+              }
+  tags: [logging]
+  attack: [T1685.002]
+  tactics: [defense-impairment]
+
+- id: TL-026
+  name: GuardDuty detector suspended
+  severity: high
+  description: "{actor} suspended GuardDuty detector {resource}, pausing threat detection."
+  events: [UpdateDetector]
+  source: guardduty.amazonaws.com
+  when:
+    path: requestParameters.enable
+    op: equals
+    value: false
+  tags: [detection]
+  attack: [T1685]
+  tactics: [defense-impairment]
+
+- id: TL-027
+  name: Security Hub disabled
+  severity: high
+  description: "{actor} disabled Security Hub in {region}, so its findings and checks stop."
+  events: [DisableSecurityHub]
+  source: securityhub.amazonaws.com
+  tags: [detection]
+  attack: [T1685]
+  tactics: [defense-impairment]
+
+- id: TL-028
+  name: Account left the organization
+  severity: high
+  description: "{actor} removed this account from its AWS organization, so organization-wide guardrails no longer apply."
+  events: [LeaveOrganization]
+  source: organizations.amazonaws.com
+  tags: [organization]
+  attack: [T1666]
+  tactics: [defense-impairment]

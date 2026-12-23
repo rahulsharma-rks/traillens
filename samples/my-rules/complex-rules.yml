@@ -15,8 +15,16 @@
           - { path: "requestParameters.ipPermissions.items[*].fromPort", op: equals, value: 22 }
           - { path: "requestParameters.ipPermissions.items[*].fromPort", op: equals, value: 3389 }
       - any:
-          - { path: "requestParameters.ipPermissions.items[*].ipRanges.items[*].cidrIp", op: equals, value: "0.0.0.0/0" }
-          - { path: "requestParameters.ipPermissions.items[*].ipv6Ranges.items[*].cidrIpv6", op: equals, value: "::/0" }
+          - {
+              path: "requestParameters.ipPermissions.items[*].ipRanges.items[*].cidrIp",
+              op: equals,
+              value: "0.0.0.0/0",
+            }
+          - {
+              path: "requestParameters.ipPermissions.items[*].ipv6Ranges.items[*].cidrIpv6",
+              op: equals,
+              value: "::/0",
+            }
   tags: [network, ssh, rdp]
 
 # 2. IAM changes from outside the office network. include_failed also flags
@@ -41,7 +49,8 @@
   name: Possible data exposure by a non-admin
   severity: critical
   description: "{actor} ran {action} on {resource}. This can make data public or reachable from outside."
-  events: [PutBucketPolicy, DeleteBucketPublicAccessBlock, ModifySnapshotAttribute, ModifyDBInstance]
+  events:
+    [PutBucketPolicy, DeleteBucketPublicAccessBlock, ModifySnapshotAttribute, ModifyDBInstance]
   when:
     all:
       - { path: "userIdentity.type", op: equals, value: IAMUser }
