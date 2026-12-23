@@ -1,357 +1,709 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <!-- connect-src 'none': scripts on this page cannot send your log data anywhere. worker-src blob: allows the
+       background worker that host.js builds from this page's own code; it inherits this same policy. -->
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'self'; worker-src blob:; style-src 'self'; img-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'"
+    />
+    <meta name="color-scheme" content="light dark" />
+    <title>TrailLens: readable AWS audit logs</title>
+    <link
+      rel="icon"
+      type="image/svg+xml"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%234f46e5'/%3E%3Cstop offset='1' stop-color='%230891b2'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='40' height='40' rx='10' fill='url(%23g)'/%3E%3Ccircle cx='18' cy='18' r='8' fill='none' stroke='%23fff' stroke-width='3'/%3E%3Cpath d='M24 24l7 7' stroke='%23fff' stroke-width='3.4' stroke-linecap='round'/%3E%3Cpath d='M13.5 16.5h9M13.5 20h6' stroke='%23fff' stroke-width='2' stroke-linecap='round' opacity='.85'/%3E%3C/svg%3E"
+    />
+    <link
+      rel="icon"
+      type="image/png"
+      sizes="64x64"
+      href="data:image/png;base64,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"
+    />
+    <link
+      rel="apple-touch-icon"
+      href="data:image/png;base64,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"
+    />
+    <link rel="stylesheet" href="style.css" />
+    <script src="theme.js"></script>
+  </head>
 
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <!-- connect-src 'none': this page cannot send your log data anywhere. -->
-  <meta http-equiv="Content-Security-Policy"
-    content="default-src 'none'; script-src 'self'; style-src 'self'; img-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'">
-  <meta name="color-scheme" content="light dark">
-  <title>TrailLens: readable AWS audit logs</title>
-  <link rel="icon" type="image/svg+xml"
-    href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%234f46e5'/%3E%3Cstop offset='1' stop-color='%230891b2'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='40' height='40' rx='10' fill='url(%23g)'/%3E%3Ccircle cx='18' cy='18' r='8' fill='none' stroke='%23fff' stroke-width='3'/%3E%3Cpath d='M24 24l7 7' stroke='%23fff' stroke-width='3.4' stroke-linecap='round'/%3E%3Cpath d='M13.5 16.5h9M13.5 20h6' stroke='%23fff' stroke-width='2' stroke-linecap='round' opacity='.85'/%3E%3C/svg%3E">
-  <link rel="icon" type="image/png" sizes="64x64"
-    href="data:image/png;base64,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">
-  <link rel="apple-touch-icon"
-    href="data:image/png;base64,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">
-  <link rel="stylesheet" href="style.css">
-  <script src="theme.js"></script>
-</head>
+  <body>
+    <a class="skip" href="#main">Skip to content</a>
 
-<body>
-  <a class="skip" href="#main">Skip to content</a>
-
-  <header class="top">
-    <div class="wrap bar">
-      <div class="brand">
-        <svg class="logo" viewBox="0 0 40 40" aria-hidden="true" focusable="false">
-          <defs>
-            <linearGradient id="lg" x1="0" y1="0" x2="1" y2="1">
-              <stop offset="0" stop-color="#4f46e5" />
-              <stop offset="1" stop-color="#0891b2" />
-            </linearGradient>
-          </defs>
-          <rect width="40" height="40" rx="10" fill="url(#lg)" />
-          <circle cx="18" cy="18" r="8" fill="none" stroke="#fff" stroke-width="3" />
-          <path d="M24 24l7 7" stroke="#fff" stroke-width="3.4" stroke-linecap="round" />
-          <path d="M13.5 16.5h9M13.5 20h6" stroke="#fff" stroke-width="2" stroke-linecap="round" opacity=".85" />
-        </svg>
-        <div>
-          <h1>TrailLens</h1>
-          <p class="tag">Who changed what in AWS, and was it risky?</p>
-        </div>
-      </div>
-      <div class="head-right">
-        <span class="pill" title="This page has a Content-Security-Policy that blocks all network requests.">
-          <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true" focusable="false">
-            <path d="M7 11V8a5 5 0 0 1 10 0v3M6 11h12v9H6z" fill="none" stroke="currentColor" stroke-width="2"
-              stroke-linejoin="round" />
+    <header class="top">
+      <div class="wrap bar">
+        <div class="brand">
+          <svg class="logo" viewBox="0 0 40 40" aria-hidden="true" focusable="false">
+            <defs>
+              <linearGradient id="lg" x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0" stop-color="#4f46e5" />
+                <stop offset="1" stop-color="#0891b2" />
+              </linearGradient>
+            </defs>
+            <rect width="40" height="40" rx="10" fill="url(#lg)" />
+            <circle cx="18" cy="18" r="8" fill="none" stroke="#fff" stroke-width="3" />
+            <path d="M24 24l7 7" stroke="#fff" stroke-width="3.4" stroke-linecap="round" />
+            <path
+              d="M13.5 16.5h9M13.5 20h6"
+              stroke="#fff"
+              stroke-width="2"
+              stroke-linecap="round"
+              opacity=".85"
+            />
           </svg>
-          Runs in your browser. Nothing is uploaded.
-        </span>
-        <div class="seg" role="group" aria-label="Theme">
-          <button type="button" class="bare" data-theme-set="system" aria-pressed="true">Auto</button>
-          <button type="button" class="bare" data-theme-set="light" aria-pressed="false">Light</button>
-          <button type="button" class="bare" data-theme-set="dark" aria-pressed="false">Dark</button>
+          <div>
+            <h1>TrailLens</h1>
+            <p class="tag">Who changed what in AWS, and was it risky?</p>
+          </div>
+        </div>
+        <div class="head-right">
+          <span
+            class="pill"
+            title="This page has a Content-Security-Policy that stops its scripts from making network requests."
+          >
+            <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true" focusable="false">
+              <path
+                d="M7 11V8a5 5 0 0 1 10 0v3M6 11h12v9H6z"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linejoin="round"
+              />
+            </svg>
+            Runs in your browser. Nothing is uploaded.
+          </span>
+          <div class="seg" role="group" aria-label="Theme">
+            <button type="button" class="bare" data-theme-set="system" aria-pressed="true">
+              Auto
+            </button>
+            <button type="button" class="bare" data-theme-set="light" aria-pressed="false">
+              Light
+            </button>
+            <button type="button" class="bare" data-theme-set="dark" aria-pressed="false">
+              Dark
+            </button>
+          </div>
         </div>
       </div>
-    </div>
-    <div class="wrap">
-      <div class="tabrow">
-        <div id="tabs" role="tablist" aria-label="Screens">
-          <button class="bare" role="tab" id="tab-btn-import" aria-controls="tab-import" aria-selected="true"
-            data-tab="import">Import</button>
-          <button class="bare" role="tab" id="tab-btn-timeline" aria-controls="tab-timeline" aria-selected="false"
-            tabindex="-1" data-tab="timeline">Timeline</button>
-          <button class="bare" role="tab" id="tab-btn-rules" aria-controls="tab-rules" aria-selected="false"
-            tabindex="-1" data-tab="rules">Rules</button>
-          <button class="bare" role="tab" id="tab-btn-export" aria-controls="tab-export" aria-selected="false"
-            tabindex="-1" data-tab="export">Export</button>
-          <button class="bare" role="tab" id="tab-btn-why" aria-controls="tab-why" aria-selected="false" tabindex="-1"
-            data-tab="why">Why TrailLens</button>
-        </div>
-        <a class="tablink" href="contact.html">Contact</a>
-      </div>
-    </div>
-  </header>
-
-  <main id="main" class="wrap">
-    <section id="tab-import" role="tabpanel" aria-labelledby="tab-btn-import">
-      <div class="hero">
-        <h2>Make your AWS audit trail readable</h2>
-        <p>Drop a CloudTrail export and get a risk-flagged timeline of who changed what. No account connection, no
-          setup, no upload.</p>
-      </div>
-      <div id="drop" role="button" tabindex="0"
-        aria-label="Choose CloudTrail files, or drop them anywhere on this page">
-        <svg viewBox="0 0 64 64" width="56" height="56" aria-hidden="true" focusable="false">
-          <path d="M32 44V16M20 28l12-12 12 12M12 48v4h40v-4" fill="none" stroke="currentColor" stroke-width="4"
-            stroke-linecap="round" stroke-linejoin="round" />
-        </svg>
-        <p class="big">Drop CloudTrail files here</p>
-        <p class="small">or press Enter / click to choose. Accepts .json, .json.gz and JSON lines. New files are merged
-          with what is loaded; duplicate events are skipped.</p>
-        <input id="file" type="file" accept=".json,.gz,.jsonl,application/json" multiple hidden>
-      </div>
-      <p class="row">
-        <button id="sample" type="button" class="primary">Try the synthetic sample</button>
-        <button id="dl-sample" type="button">Download the sample (.json)</button>
-        <button id="clear" type="button" hidden>Clear all loaded data</button>
-      </p>
-      <p id="import-status" role="status" aria-live="polite"></p>
-      <div id="files-wrap" hidden>
-        <h3>Loaded files</h3>
-        <ul id="files"></ul>
-      </div>
-      <p class="warn" role="note"><strong>Use sanitized exports.</strong> Audit logs contain account IDs, user names,
-        ARNs and IP addresses. Analysis happens locally, but treat the files with care. The bundled sample is entirely
-        synthetic.</p>
-
-      <ol class="steps">
-        <li><span class="num">1</span>
-          <div><strong>Export</strong>
-            <p>Download CloudTrail event history or log files from S3 as JSON. Sanitize them first.</p>
+      <div class="wrap">
+        <div class="tabrow">
+          <div id="tabs" role="tablist" aria-label="Screens">
+            <button
+              class="bare"
+              role="tab"
+              id="tab-btn-import"
+              aria-controls="tab-import"
+              aria-selected="true"
+              data-tab="import"
+            >
+              Import
+            </button>
+            <button
+              class="bare"
+              role="tab"
+              id="tab-btn-timeline"
+              aria-controls="tab-timeline"
+              aria-selected="false"
+              tabindex="-1"
+              data-tab="timeline"
+            >
+              Timeline
+            </button>
+            <button
+              class="bare"
+              role="tab"
+              id="tab-btn-rules"
+              aria-controls="tab-rules"
+              aria-selected="false"
+              tabindex="-1"
+              data-tab="rules"
+            >
+              Rules
+            </button>
+            <button
+              class="bare"
+              role="tab"
+              id="tab-btn-export"
+              aria-controls="tab-export"
+              aria-selected="false"
+              tabindex="-1"
+              data-tab="export"
+            >
+              Export
+            </button>
+            <button
+              class="bare"
+              role="tab"
+              id="tab-btn-why"
+              aria-controls="tab-why"
+              aria-selected="false"
+              tabindex="-1"
+              data-tab="why"
+            >
+              Why TrailLens
+            </button>
           </div>
-        </li>
-        <li><span class="num">2</span>
-          <div><strong>Drop</strong>
-            <p>Drop the files above. Folders of .json.gz files are fine; select them all.</p>
-          </div>
-        </li>
-        <li><span class="num">3</span>
-          <div><strong>Review</strong>
-            <p>Read the sentence on each flagged event, filter by who or what, and export a report.</p>
-          </div>
-        </li>
-      </ol>
-    </section>
-
-    <section id="tab-timeline" role="tabpanel" aria-labelledby="tab-btn-timeline" hidden>
-      <h2 class="sr">Timeline</h2>
-      <div id="stats" class="stats" aria-label="Summary"></div>
-      <div id="chips" class="sevcards" role="group" aria-label="Filter by severity"></div>
-      <div class="card activity" id="activity-card" hidden>
-        <div class="cardhead"><strong>Activity</strong><span id="activity-cap" class="muted"></span></div>
-        <svg id="activity" viewBox="0 0 600 64" preserveAspectRatio="none" role="img"
-          aria-label="Activity over time"></svg>
-      </div>
-      <p id="summary" class="sr" role="status" aria-live="polite"></p>
-      <div class="card toolbar">
-        <div class="controls">
-          <label>Search <input id="q" type="search" placeholder="actor, action, resource, IP"></label>
-          <label class="check"><input id="risky" type="checkbox"> Risky events only</label>
-          <label class="check"><input id="local" type="checkbox"> Show my local time</label>
-          <label class="sortsel">Sort by
-            <select id="sortsel">
-              <option value="time:1">Time, oldest first</option>
-              <option value="time:-1">Time, newest first</option>
-              <option value="risk:-1">Risk, highest first</option>
-              <option value="actor:1">Actor</option>
-              <option value="action:1">Action</option>
-            </select>
-          </label>
-        </div>
-        <p id="tznote" class="muted"></p>
-        <div id="active-filters" aria-label="Active filters"></div>
-      </div>
-      <div class="card tablecard">
-        <table id="tl">
-          <caption class="sr">Audit events. Use the column buttons to sort. Use the event description button in a row to
-            open details.</caption>
-          <thead>
-            <tr>
-              <th scope="col" data-sort="time"><button class="bare" type="button" data-sort="time">Time</button></th>
-              <th scope="col" data-sort="risk"><button class="bare" type="button" data-sort="risk">Risk</button></th>
-              <th scope="col" data-sort="action"><button class="bare" type="button" data-sort="action">What
-                  happened</button></th>
-              <th scope="col" data-sort="actor"><button class="bare" type="button" data-sort="actor">Actor</button></th>
-            </tr>
-          </thead>
-          <tbody></tbody>
-        </table>
-        <div id="empty" hidden>
-          <svg viewBox="0 0 64 64" width="64" height="64" aria-hidden="true" focusable="false">
-            <circle cx="28" cy="28" r="14" fill="none" stroke="currentColor" stroke-width="4" />
-            <path d="M38 38l14 14" stroke="currentColor" stroke-width="5" stroke-linecap="round" />
-          </svg>
-          <p id="empty-msg"></p>
-          <button id="clear-filters" type="button">Clear filters</button>
+          <a class="tablink" href="contact.html">Contact</a>
         </div>
       </div>
-      <p><button id="more" type="button" hidden>Show more</button></p>
-    </section>
+    </header>
 
-    <section id="tab-rules" role="tabpanel" aria-labelledby="tab-btn-rules" hidden>
-      <h2>Rules</h2>
-      <p>Turn off any rule that is noisy for your account. Changes apply immediately and are remembered in this browser.
-      </p>
-
-      <details id="addrule" class="card">
-        <summary>Add your own rule</summary>
-        <form id="ruleform" novalidate>
-          <p class="muted">A rule says: when an event with one of these names happens (and these conditions hold), flag
-            it. Rules you add stay in this browser. Download them as YAML to back them up, import them elsewhere, or
-            contribute them to the project.</p>
-          <div class="grid">
-            <label>Name <input id="rf-name" type="text" placeholder="S3 bucket deleted" maxlength="120"></label>
-            <label>Severity
-              <select id="rf-sev">
-                <option value="low">Low</option>
-                <option value="medium" selected>Medium</option>
-                <option value="high">High</option>
-                <option value="critical">Critical</option>
-                <option value="info">Info</option>
-              </select>
-            </label>
-            <label class="wide">Explanation shown to users
-              <textarea id="rf-desc" rows="2" placeholder="{actor} deleted bucket {resource}."></textarea>
-              <span class="hint">Placeholders: {actor} {resource} {source_ip} {action} {region}</span>
-            </label>
-            <label>CloudTrail event names (comma separated) <input id="rf-events" type="text"
-                placeholder="DeleteBucket, DeleteBucketPolicy"></label>
-            <label>Service (optional) <input id="rf-source" type="text" placeholder="s3.amazonaws.com"></label>
-          </div>
-          <fieldset>
-            <legend>Extra conditions (optional)</legend>
-            <label class="inline">Match
-              <select id="rf-mode">
-                <option value="all">all conditions</option>
-                <option value="any">any condition</option>
-              </select>
-            </label>
-            <div id="rf-conds"></div>
-            <button type="button" id="rf-addcond">Add condition</button>
-            <p class="hint">Paths look into the raw CloudTrail record, e.g. <code>requestParameters.bucketName</code>.
-              Use <code>[*]</code> to look through a list. Keep regular expressions simple.</p>
-          </fieldset>
-          <label class="check"><input id="rf-failed" type="checkbox"> Also flag calls that failed (access denied
-            etc.)</label>
-          <p class="row">
-            <button type="button" id="rf-preview">Test against loaded events</button>
-            <button type="button" id="rf-save" class="primary">Save rule</button>
-            <button type="button" id="rf-reset">Reset form</button>
+    <main id="main" class="wrap">
+      <section id="tab-import" role="tabpanel" aria-labelledby="tab-btn-import">
+        <div class="hero">
+          <h2>Make your AWS audit trail readable</h2>
+          <p>
+            Drop a CloudTrail export and get a risk-flagged timeline of who changed what. No account
+            connection, no setup, no upload.
           </p>
-          <p id="rf-msg" role="status" aria-live="polite"></p>
-          <ul id="rf-matches"></ul>
-        </form>
-      </details>
-
-      <p class="row">
-        <button type="button" id="rule-import-btn">Import rules (.yml / .json)</button>
-        <input type="file" id="rule-import" accept=".yml,.yaml,.json" multiple hidden>
-        <button type="button" id="dl-example">Download an example rule file</button>
-        <button type="button" id="dl-custom" hidden>Download my rules (.yml)</button>
-      </p>
-      <p id="rule-import-msg" role="status" aria-live="polite"></p>
-
-      <div class="pager" id="pager-top" aria-label="Rules pages (top)"></div>
-      <ul id="rulelist" class="rules"></ul>
-      <div class="pager" id="pager-bottom" aria-label="Rules pages (bottom)"></div>
-    </section>
-
-    <section id="tab-export" role="tabpanel" aria-labelledby="tab-btn-export" hidden>
-      <h2>Export a report</h2>
-      <div class="card pad">
-        <fieldset>
-          <legend>Format</legend>
-          <label><input type="radio" name="fmt" value="md" checked> Markdown</label>
-          <label><input type="radio" name="fmt" value="html"> HTML (self-contained)</label>
-        </fieldset>
-        <label class="check"><input id="exp-risky" type="checkbox"> Include only risky events</label>
-        <p><button id="download" type="button" class="primary">Download report</button></p>
-        <p id="export-status" role="status" aria-live="polite"></p>
-      </div>
-      <h3>Preview</h3>
-      <p id="preview-note" class="muted"></p>
-      <pre id="preview" tabindex="0" aria-label="Report preview, source text"></pre>
-    </section>
-
-    <section id="tab-why" role="tabpanel" aria-labelledby="tab-btn-why" hidden>
-      <div class="hero">
-        <h2>Why TrailLens</h2>
-        <p>CloudTrail records everything and explains nothing. TrailLens turns an export into a short list of sentences
-          you can read, so you can answer &ldquo;who changed what, and was it risky?&rdquo; without writing a query or
-          connecting an account.</p>
-      </div>
-
-      <ul class="why-grid">
-        <li class="card pad">
-          <h3>Your data stays in the tab</h3>
-          <p>Files are read and analysed by the page itself. It has no server and its security policy blocks every
-            network request, so there is nothing to upload and nowhere for it to go.</p>
-          <p class="muted">Don&rsquo;t take our word for it: open your browser&rsquo;s Network tab, load a file, and
-            watch it stay empty.</p>
-        </li>
-        <li class="card pad">
-          <h3>Sentences, not JSON</h3>
-          <p>Each flagged event says what happened and why it matters: &ldquo;asha.devops attached the
-            AdministratorAccess managed policy to contractor.lee.&rdquo; Click an actor, an IP, a resource or a rule to
-            follow the thread.</p>
-        </li>
-        <li class="card pad">
-          <h3>Rules you can read and change</h3>
-          <p>The built-in rules are short YAML files, and you can switch any of them off. Add your own with a form that
-            tests the rule against the events you have loaded, or import a rule file.</p>
-        </li>
-        <li class="card pad">
-          <h3>Nothing to set up</h3>
-          <p>No IAM role, no agent, no account. Export from CloudTrail, drop the file, read the timeline. It runs from a
-            plain folder of files and works offline.</p>
-        </li>
-      </ul>
-
-      <h3>Who it is for</h3>
-      <ul class="plain">
-        <li><strong>After an incident:</strong> reconstruct what an account or a role did, in order, with gaps between
-          steps.</li>
-        <li><strong>Before an audit:</strong> export a report of risky changes as Markdown or HTML.</li>
-        <li><strong>Small teams:</strong> get a useful review of CloudTrail without buying or running a platform.</li>
-        <li><strong>Learning:</strong> see what real API calls look like and why some of them matter.</li>
-      </ul>
-
-      <h3>When it is not the right tool</h3>
-      <p>Being clear about this saves you time.</p>
-      <ul class="plain">
-        <li>It reads exported files. It does not watch your account live or send alerts.</li>
-        <li>It checks CloudTrail activity. It does not scan configuration against compliance benchmarks.</li>
-        <li>Rules are heuristics. A flag means &ldquo;look at this&rdquo;, not &ldquo;this is an attack&rdquo;, and the
-          built-in set is small and growing.</li>
-        <li>It runs in a browser tab, so very large archives are better handled by a database or a log platform.</li>
-      </ul>
-
-      <div class="row why-cta">
-        <button id="why-sample" type="button" class="primary">Try it with the synthetic sample</button>
-        <a class="btnlink" href="contact.html">Ask a question or suggest a rule</a>
-      </div>
-    </section>
-
-  </main>
-
-  <footer class="wrap foot">
-    <p>TrailLens is open source (MIT). Rules are heuristics: a flag means "look at this", not "this is an attack". <a
-        href="privacy.html">Privacy</a></p>
-  </footer>
-
-  <dialog id="drawer" aria-labelledby="d-title">
-    <div class="dpanel">
-      <div class="dhead">
-        <h2 id="d-title">Event</h2>
-        <div class="dnav">
-          <button id="d-prev" type="button">Previous</button>
-          <button id="d-next" type="button">Next</button>
-          <button id="d-close" type="button">Close</button>
         </div>
+        <div id="drop" role="button" tabindex="0">
+          <svg viewBox="0 0 64 64" width="56" height="56" aria-hidden="true" focusable="false">
+            <path
+              d="M32 44V16M20 28l12-12 12 12M12 48v4h40v-4"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="4"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            />
+          </svg>
+          <p class="big">Drop CloudTrail files here</p>
+          <p class="small">
+            or press Enter / click to choose. Accepts .json, .json.gz, JSON lines, .csv, a .zip, or
+            a whole folder. New files are merged with what is loaded; duplicate events are skipped.
+          </p>
+          <input
+            id="file"
+            type="file"
+            accept=".json,.gz,.jsonl,.ndjson,.csv,.zip,application/json"
+            multiple
+            hidden
+          />
+        </div>
+        <p class="row">
+          <button id="sample" type="button" class="primary">Try the synthetic sample</button>
+          <button id="folder-btn" type="button">Choose a folder</button>
+          <input id="folder" type="file" webkitdirectory multiple hidden />
+          <button id="dl-sample" type="button">Download the sample (.json)</button>
+          <button id="clear" type="button" hidden>Clear all loaded data</button>
+        </p>
+        <div id="progress" class="card pad" hidden>
+          <progress id="progress-bar" aria-label="Import progress"></progress>
+          <span id="progress-text"></span>
+          <button id="cancel" type="button">Stop</button>
+        </div>
+        <p id="import-status" role="status" aria-live="polite"></p>
+        <div id="files-wrap" hidden>
+          <h3>Loaded files</h3>
+          <ul id="files"></ul>
+        </div>
+        <p class="warn" role="note">
+          <strong>Use sanitized exports.</strong> Audit logs contain account IDs, user names, ARNs
+          and IP addresses. Analysis happens locally, but treat the files with care. The bundled
+          sample is entirely synthetic.
+        </p>
+
+        <ol class="steps">
+          <li>
+            <span class="num">1</span>
+            <div>
+              <strong>Export</strong>
+              <p>
+                Download CloudTrail event history or log files from S3 as JSON. Sanitize them first.
+              </p>
+            </div>
+          </li>
+          <li>
+            <span class="num">2</span>
+            <div>
+              <strong>Drop</strong>
+              <p>
+                Drop files, a .zip or a whole folder of .json.gz files above. CSV results from
+                Athena and CloudTrail Lake work too.
+              </p>
+            </div>
+          </li>
+          <li>
+            <span class="num">3</span>
+            <div>
+              <strong>Review</strong>
+              <p>
+                Read the sentence on each flagged event, filter by who or what, and export a report.
+              </p>
+            </div>
+          </li>
+        </ol>
+      </section>
+
+      <section id="tab-timeline" role="tabpanel" aria-labelledby="tab-btn-timeline" hidden>
+        <h2 class="sr">Timeline</h2>
+        <div id="stats" class="stats" aria-label="Summary"></div>
+        <div id="chips" class="sevcards" role="group" aria-label="Filter by severity"></div>
+        <div class="card activity" id="activity-card" hidden>
+          <div class="cardhead">
+            <strong>Activity</strong><span id="activity-cap" class="muted"></span>
+          </div>
+          <svg
+            id="activity"
+            viewBox="0 0 600 64"
+            preserveAspectRatio="none"
+            role="img"
+            aria-label="Activity over time"
+          ></svg>
+        </div>
+        <p id="summary" class="sr" role="status" aria-live="polite"></p>
+        <div class="card toolbar">
+          <div class="controls">
+            <label
+              >Search <input id="q" type="search" placeholder="actor, action, resource, IP"
+            /></label>
+            <label class="check"><input id="risky" type="checkbox" /> Risky events only</label>
+            <label class="check"><input id="local" type="checkbox" /> Show my local time</label>
+            <label
+              >ATT&amp;CK tactic
+              <select id="tactic"></select>
+            </label>
+            <label class="sortsel"
+              >Sort by
+              <select id="sortsel">
+                <option value="time:1">Time, oldest first</option>
+                <option value="time:-1">Time, newest first</option>
+                <option value="risk:-1">Risk, highest first</option>
+                <option value="actor:1">Actor</option>
+                <option value="action:1">Action</option>
+              </select>
+            </label>
+          </div>
+          <div class="views">
+            <label
+              >Saved view
+              <select id="view"></select
+            ></label>
+            <button id="view-save" type="button">Save current view</button>
+            <button id="view-del" type="button" hidden>Delete this view</button>
+            <form id="view-form" hidden>
+              <label
+                >Name <input id="view-name" type="text" maxlength="60" autocomplete="off"
+              /></label>
+              <button type="submit" class="primary">Save</button>
+              <button id="view-cancel" type="button">Cancel</button>
+            </form>
+          </div>
+          <div id="quiet-note" class="quiet-note" hidden>
+            <span id="quiet-count"></span>
+            <label class="check"
+              ><input id="show-quiet" type="checkbox" /> Show them with the risky events</label
+            >
+          </div>
+          <p id="tznote" class="muted"></p>
+          <div id="active-filters" role="group" aria-label="Active filters"></div>
+        </div>
+        <div class="card tablecard">
+          <table id="tl">
+            <caption class="sr">
+              Audit events. Use the column buttons to sort. Use the event description button in a
+              row to open details.
+            </caption>
+            <thead>
+              <tr>
+                <th scope="col" data-sort="time">
+                  <button class="bare" type="button" data-sort="time">Time</button>
+                </th>
+                <th scope="col" data-sort="risk">
+                  <button class="bare" type="button" data-sort="risk">Risk</button>
+                </th>
+                <th scope="col" data-sort="action">
+                  <button class="bare" type="button" data-sort="action">What happened</button>
+                </th>
+                <th scope="col" data-sort="actor">
+                  <button class="bare" type="button" data-sort="actor">Actor</button>
+                </th>
+              </tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+          <div id="empty" hidden>
+            <svg viewBox="0 0 64 64" width="64" height="64" aria-hidden="true" focusable="false">
+              <circle cx="28" cy="28" r="14" fill="none" stroke="currentColor" stroke-width="4" />
+              <path
+                d="M38 38l14 14"
+                stroke="currentColor"
+                stroke-width="5"
+                stroke-linecap="round"
+              />
+            </svg>
+            <p id="empty-msg"></p>
+            <button id="clear-filters" type="button">Clear filters</button>
+          </div>
+        </div>
+        <p><button id="more" type="button" hidden>Show more</button></p>
+      </section>
+
+      <section id="tab-rules" role="tabpanel" aria-labelledby="tab-btn-rules" hidden>
+        <h2>Rules</h2>
+        <p>
+          Turn off any rule that is noisy for your account. Changes apply immediately and are
+          remembered in this browser.
+        </p>
+
+        <details id="addrule" class="card">
+          <summary>Add your own rule</summary>
+          <form id="ruleform" novalidate>
+            <p class="muted">
+              A rule says: when an event with one of these names happens (and these conditions
+              hold), flag it. Rules you add stay in this browser. Download them as YAML to back them
+              up, import them elsewhere, or contribute them to the project.
+            </p>
+            <div class="grid">
+              <label
+                >Name
+                <input id="rf-name" type="text" placeholder="S3 bucket deleted" maxlength="120"
+              /></label>
+              <label
+                >Severity
+                <select id="rf-sev">
+                  <option value="low">Low</option>
+                  <option value="medium" selected>Medium</option>
+                  <option value="high">High</option>
+                  <option value="critical">Critical</option>
+                  <option value="info">Info</option>
+                </select>
+              </label>
+              <label class="wide"
+                >Explanation shown to users
+                <textarea
+                  id="rf-desc"
+                  rows="2"
+                  placeholder="{actor} deleted bucket {resource}."
+                ></textarea>
+                <span class="hint"
+                  >Placeholders: {actor} {resource} {source_ip} {action} {region}</span
+                >
+              </label>
+              <label
+                >CloudTrail event names (comma separated)
+                <input id="rf-events" type="text" placeholder="DeleteBucket, DeleteBucketPolicy"
+              /></label>
+              <label
+                >Service (optional)
+                <input id="rf-source" type="text" placeholder="s3.amazonaws.com"
+              /></label>
+              <label
+                >ATT&amp;CK technique IDs (optional)
+                <input id="rf-attack" type="text" placeholder="T1485"
+              /></label>
+              <label
+                >ATT&amp;CK tactic (optional)
+                <select id="rf-tactic"></select
+              ></label>
+            </div>
+            <fieldset>
+              <legend>Extra conditions (optional)</legend>
+              <label class="inline"
+                >Match
+                <select id="rf-mode">
+                  <option value="all">all conditions</option>
+                  <option value="any">any condition</option>
+                </select>
+              </label>
+              <div id="rf-conds"></div>
+              <button type="button" id="rf-addcond">Add condition</button>
+              <p class="hint">
+                Paths look into the raw CloudTrail record, e.g.
+                <code>requestParameters.bucketName</code>. Use <code>[*]</code> to look through a
+                list. Keep regular expressions simple.
+              </p>
+            </fieldset>
+            <label class="check"
+              ><input id="rf-failed" type="checkbox" /> Also flag calls that failed (access denied
+              etc.)</label
+            >
+            <p class="row">
+              <button type="button" id="rf-preview">Test against loaded events</button>
+              <button type="button" id="rf-save" class="primary">Save rule</button>
+              <button type="button" id="rf-reset">Reset form</button>
+            </p>
+            <p id="rf-msg" role="status" aria-live="polite"></p>
+            <ul id="rf-matches"></ul>
+          </form>
+        </details>
+
+        <p class="row">
+          <button type="button" id="rule-import-btn">Import rules (.yml / .json)</button>
+          <input type="file" id="rule-import" accept=".yml,.yaml,.json" multiple hidden />
+          <button type="button" id="dl-example">Download an example rule file</button>
+          <button type="button" id="dl-custom" hidden>Download my rules (.yml)</button>
+        </p>
+        <p id="rule-import-msg" role="status" aria-live="polite"></p>
+
+        <details id="quietbox" class="card fold">
+          <summary>Quiet known activity</summary>
+          <p class="muted">
+            Hide flags you expect, such as a deployment role creating users. Quieted flags are still
+            counted on the Timeline and in reports, and critical flags stay visible unless you say
+            otherwise. Saved in this browser only.
+          </p>
+          <form id="quietform" class="grid" novalidate>
+            <label
+              >Match by
+              <select id="qf-kind">
+                <option value="actor">Actor</option>
+                <option value="ip">IP address or range</option>
+              </select>
+            </label>
+            <label
+              >Actor or IP range
+              <input
+                id="qf-value"
+                type="text"
+                placeholder="ci-deployer/* or 203.0.113.0/24"
+                autocomplete="off"
+              />
+              <span class="hint"
+                >Use * for any text. A role shows as role/session, so ci-deployer/* covers every
+                session.</span
+              ></label
+            >
+            <label
+              >For
+              <select id="qf-rule"></select>
+            </label>
+            <label class="check"
+              ><input id="qf-critical" type="checkbox" /> Also hide critical flags</label
+            >
+            <p class="wide"><button type="submit" class="primary">Quiet it</button></p>
+          </form>
+          <p id="quiet-msg" role="status" aria-live="polite"></p>
+          <ul id="quiet-list" class="entries"></ul>
+        </details>
+
+        <details id="acctbox" class="card fold">
+          <summary>Accounts you trust</summary>
+          <p class="muted">
+            Sharing data or roles with another AWS account is flagged. Add your own other accounts
+            and known partners here and those flags are quieted. Saved in this browser only.
+          </p>
+          <form id="acctform" class="grid" novalidate>
+            <label
+              >Account ID
+              <input
+                id="af-id"
+                type="text"
+                inputmode="numeric"
+                placeholder="123456789012"
+                autocomplete="off"
+            /></label>
+            <label
+              >Name (optional)
+              <input
+                id="af-name"
+                type="text"
+                placeholder="Audit partner"
+                maxlength="40"
+                autocomplete="off"
+            /></label>
+            <p class="wide"><button type="submit" class="primary">Trust this account</button></p>
+          </form>
+          <p id="acct-msg" role="status" aria-live="polite"></p>
+          <ul id="acct-list" class="entries"></ul>
+        </details>
+
+        <details id="netbox" class="card fold">
+          <summary>Name your networks</summary>
+          <p class="muted">
+            Give your office, VPN or NAT ranges a name and it shows next to the address. No lookup
+            is made: only the ranges you enter here and well-known private ranges are recognised.
+            Saved in this browser only.
+          </p>
+          <form id="netform" class="grid" novalidate>
+            <label
+              >IP address or range
+              <input id="nf-cidr" type="text" placeholder="203.0.113.0/24" autocomplete="off"
+            /></label>
+            <label
+              >Name
+              <input
+                id="nf-label"
+                type="text"
+                placeholder="Office VPN"
+                maxlength="40"
+                autocomplete="off"
+            /></label>
+            <p class="wide"><button type="submit" class="primary">Add name</button></p>
+          </form>
+          <p id="net-msg" role="status" aria-live="polite"></p>
+          <ul id="net-list" class="entries"></ul>
+        </details>
+
+        <div class="pager" id="pager-top" aria-label="Rules pages (top)"></div>
+        <ul id="rulelist" class="rules"></ul>
+        <div class="pager" id="pager-bottom" aria-label="Rules pages (bottom)"></div>
+      </section>
+
+      <section id="tab-export" role="tabpanel" aria-labelledby="tab-btn-export" hidden>
+        <h2>Export a report</h2>
+        <div class="card pad">
+          <fieldset>
+            <legend>Format</legend>
+            <label><input type="radio" name="fmt" value="md" checked /> Markdown</label>
+            <label><input type="radio" name="fmt" value="html" /> HTML (self-contained)</label>
+            <label><input type="radio" name="fmt" value="csv" /> CSV</label>
+            <label><input type="radio" name="fmt" value="json" /> JSON</label>
+            <label
+              ><input type="radio" name="fmt" value="sarif" /> SARIF (flagged events only)</label
+            >
+          </fieldset>
+          <label class="check"
+            ><input id="exp-risky" type="checkbox" /> Include only risky events</label
+          >
+          <label class="check"
+            ><input id="exp-view" type="checkbox" /> Include only what the Timeline filters
+            show</label
+          >
+          <label class="check"
+            ><input id="exp-redact" type="checkbox" /> Redact account IDs, ARNs, IP addresses and
+            event IDs</label
+          >
+          <label class="check indent"
+            ><input id="exp-names" type="checkbox" disabled /> Also redact actor and resource
+            names</label
+          >
+          <p class="hint">
+            The same value always gets the same placeholder (IP-1, ACTOR-2), so the story stays
+            readable.
+          </p>
+          <p><button id="download" type="button" class="primary">Download report</button></p>
+          <p id="export-status" role="status" aria-live="polite"></p>
+        </div>
+        <h3>Preview</h3>
+        <p id="preview-note" class="muted"></p>
+        <pre id="preview" tabindex="0" aria-label="Report preview, source text"></pre>
+      </section>
+
+      <section id="tab-why" role="tabpanel" aria-labelledby="tab-btn-why" hidden>
+        <div class="hero">
+          <h2>Why TrailLens</h2>
+          <p>
+            CloudTrail records everything and explains nothing. TrailLens turns an export into a
+            short list of sentences you can read, so you can answer &ldquo;who changed what, and was
+            it risky?&rdquo; without writing a query or connecting an account.
+          </p>
+        </div>
+
+        <ul class="why-grid">
+          <li class="card pad">
+            <h3>Your data stays in the tab</h3>
+            <p>
+              Files are read and analysed by the page itself. It has no server, and its security
+              policy stops its scripts from making network requests.
+            </p>
+            <p class="muted">
+              Don&rsquo;t take our word for it: open your browser&rsquo;s Network tab, load a file,
+              and watch it stay empty.
+            </p>
+          </li>
+          <li class="card pad">
+            <h3>Sentences, not JSON</h3>
+            <p>
+              Each flagged event says what happened and why it matters: &ldquo;asha.devops attached
+              the AdministratorAccess managed policy to contractor.lee.&rdquo; Click an actor, an
+              IP, a resource or a rule to follow the thread.
+            </p>
+          </li>
+          <li class="card pad">
+            <h3>Rules you can read and change</h3>
+            <p>
+              The built-in rules are short YAML files, and you can switch any of them off. Add your
+              own with a form that tests the rule against the events you have loaded, or import a
+              rule file.
+            </p>
+          </li>
+          <li class="card pad">
+            <h3>Nothing to set up</h3>
+            <p>
+              No IAM role, no agent, no account. Export from CloudTrail, drop the file, read the
+              timeline. It runs from a plain folder of files and works offline.
+            </p>
+          </li>
+        </ul>
+
+        <h3>Who it is for</h3>
+        <ul class="plain">
+          <li>
+            <strong>After an incident:</strong> reconstruct what an account or a role did, in order,
+            with gaps between steps.
+          </li>
+          <li>
+            <strong>Before an audit:</strong> export a report of risky changes as Markdown or HTML.
+          </li>
+          <li>
+            <strong>Small teams:</strong> get a useful review of CloudTrail without buying or
+            running a platform.
+          </li>
+          <li>
+            <strong>Learning:</strong> see what real API calls look like and why some of them
+            matter.
+          </li>
+        </ul>
+
+        <h3>When it is not the right tool</h3>
+        <p>Being clear about this saves you time.</p>
+        <ul class="plain">
+          <li>It reads exported files. It does not watch your account live or send alerts.</li>
+          <li>
+            It checks CloudTrail activity. It does not scan configuration against compliance
+            benchmarks.
+          </li>
+          <li>
+            Rules are heuristics. A flag means &ldquo;look at this&rdquo;, not &ldquo;this is an
+            attack&rdquo;, and the built-in set is small and growing.
+          </li>
+          <li>
+            It runs in a browser tab. A few hundred thousand events are fine; larger archives are
+            better handled by a database or a log platform.
+          </li>
+        </ul>
+
+        <div class="row why-cta">
+          <button id="why-sample" type="button" class="primary">
+            Try it with the synthetic sample
+          </button>
+          <a class="btnlink" href="contact.html">Ask a question or suggest a rule</a>
+        </div>
+      </section>
+    </main>
+
+    <footer class="wrap foot">
+      <p>
+        TrailLens is open source (MIT). Rules are heuristics: a flag means "look at this", not "this
+        is an attack". <a href="privacy.html">Privacy</a>
+      </p>
+    </footer>
+
+    <dialog id="drawer" aria-labelledby="d-title">
+      <div class="dpanel">
+        <div class="dhead">
+          <h2 id="d-title">Event</h2>
+          <div class="dnav">
+            <button id="d-prev" type="button">Previous</button>
+            <button id="d-next" type="button">Next</button>
+            <button id="d-close" type="button">Close</button>
+          </div>
+        </div>
+        <div id="d-body"></div>
       </div>
-      <div id="d-body"></div>
-    </div>
-  </dialog>
+    </dialog>
 
-  <script src="vendor/js-yaml.min.js"></script>
-  <script src="rules.js"></script>
-  <script src="sample.js"></script>
-  <script src="engine.js"></script>
-  <script src="app.js"></script>
-</body>
-
+    <script src="vendor/js-yaml.min.js"></script>
+    <script src="rules.js"></script>
+    <script src="sample.js"></script>
+    <script src="engine.js"></script>
+    <script src="session.js"></script>
+    <script src="host.js"></script>
+    <script src="app.js"></script>
+  </body>
 </html>

@@ -1,0 +1,126 @@
+# Rules about attempts and about several events taken together.
+
+# Failed calls are ignored by default because nothing changed. These few are worth seeing anyway:
+# being refused admin rights or being stopped from switching off logging is a warning in itself.
+- id: TL-032
+  name: Sensitive action denied
+  severity: medium
+  description: "{actor} tried to run {action} on {resource} from {source_ip} and was denied. Nothing changed, but check why it was attempted."
+  include_failed: true
+  events:
+    [
+      AttachUserPolicy,
+      AttachRolePolicy,
+      AttachGroupPolicy,
+      PutUserPolicy,
+      PutRolePolicy,
+      PutGroupPolicy,
+      CreatePolicyVersion,
+      SetDefaultPolicyVersion,
+      UpdateAssumeRolePolicy,
+      AddUserToGroup,
+      CreateUser,
+      CreateAccessKey,
+      CreateLoginProfile,
+      UpdateLoginProfile,
+      DeactivateMFADevice,
+      DeleteVirtualMFADevice,
+      StopLogging,
+      DeleteTrail,
+      UpdateTrail,
+      PutEventSelectors,
+      StopConfigurationRecorder,
+      DeleteConfigurationRecorder,
+      DeleteDetector,
+      DisableSecurityHub,
+      DeleteFlowLogs,
+      DeleteBucketPublicAccessBlock,
+      DeleteAccountPublicAccessBlock,
+      ScheduleKeyDeletion,
+      DisableKey,
+      LeaveOrganization,
+      ModifySnapshotAttribute,
+      ModifyImageAttribute,
+      ModifyDBSnapshotAttribute,
+      ModifyDBClusterSnapshotAttribute,
+    ]
+  when:
+    path: errorCode
+    op: regex
+    value: "AccessDenied|UnauthorizedOperation"
+  tags: [attempt]
+
+- id: TL-035
+  name: Sign-in from a new network
+  severity: medium
+  description: "{actor} signed in to the console from {source_ip}, a network this person had not used before in the loaded data."
+  events: [ConsoleLogin]
+  # Needs history: at least 20 earlier events over 3 days. Compares networks (/24 or /48), not single addresses.
+  correlate: { type: new_network, who: person, min_events: 20, min_days: 3, max_networks: 5 }
+  tags: [iam, anomaly]
+  attack: [T1078.004]
+  tactics: [initial-access]
+
+- id: TL-036
+  name: Steps of an account takeover
+  severity: critical
+  description: "{action} by {actor} from {source_ip} completed a sequence that looks like an account takeover: a suspicious start, then at least two of new credentials, admin rights and disabled defences."
+  # Needs a suspicious start. Without that rule, Terraform setting up an account looks the same as an attack.
+  correlate:
+    type: sequence
+    within_minutes: 1440
+    at_least: 3
+    start: suspicious start
+    strong_start: [TL-040]
+    stages:
+      suspicious start: [TL-008, TL-035, TL-038, TL-039, TL-040]
+      new credentials: [TL-005, TL-006, TL-019, TL-034]
+      admin rights: [TL-003, TL-004, TL-018, TL-020, TL-042]
+      disabled defences: [TL-007, TL-012, TL-013, TL-014, TL-023, TL-025, TL-026, TL-027, TL-028]
+  tags: [sequence]
+
+- id: TL-037
+  name: Data read during a likely takeover
+  severity: critical
+  description: "{actor} ran {action} on {resource} from {source_ip} after signs that these credentials were taken over. Treat what was read as exposed. Only the first read of each item is flagged."
+  # Items this person already read from the same network before the sequence began are left out.
+  events:
+    [
+      GetSecretValue,
+      BatchGetSecretValue,
+      GetObject,
+      GetParameter,
+      GetParameters,
+      GetParametersByPath,
+      GetPasswordData,
+    ]
+  correlate: { type: follows, rule: TL-036, within_minutes: 1440 }
+  tags: [sequence, data]
+  attack: [T1555.006, T1530]
+  tactics: [credential-access, collection]
+
+- id: TL-038
+  name: Several sensitive actions denied
+  severity: high
+  description: "{actor} was denied more than one kind of sensitive action within an hour, most recently {action} from {source_ip}. This is how someone looks for a way to gain rights or hide."
+  correlate: { type: repeats, rules: [TL-032], within_minutes: 60, distinct_actions: 2 }
+  tags: [sequence, attempt]
+
+- id: TL-039
+  name: Access keys used from a new network
+  severity: medium
+  description: "{actor} made an API call ({action}) from {source_ip}, a network this user had not used before in the loaded data."
+  correlate: { type: new_network, who: person, min_events: 20, min_days: 3, max_networks: 5 }
+  tags: [iam, anomaly]
+  attack: [T1078.004]
+  tactics: [initial-access]
+
+# Software runs from the same few places. Roles that already move around (more than two networks) are left alone.
+- id: TL-040
+  name: Role credentials used from a new network
+  severity: high
+  description: "Credentials of {actor} were used from {source_ip} ({action}). This role always worked from the same networks before, so its credentials may have been copied off the server."
+  correlate: { type: new_network, who: role, min_events: 100, min_days: 3, max_networks: 2 }
+  tags: [iam, anomaly]
+  attack: [T1078.004]
+  tactics: [initial-access]

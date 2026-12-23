@@ -14,6 +14,8 @@
         op: equals
         value: "::/0"
   tags: [network, exposure]
+  attack: [T1686.001]
+  tactics: [defense-impairment]
 
 - id: TL-010
   name: EBS snapshot made public
@@ -26,15 +28,39 @@
     op: equals
     value: all
   tags: [data, exposure]
+  attack: [T1537]
+  tactics: [exfiltration]
 
 - id: TL-011
   name: RDS instance made publicly accessible
-  severity: medium
-  description: "{actor} set RDS instance {resource} to publicly accessible."
-  events: [ModifyDBInstance]
+  severity: high
+  description: "{actor} made RDS instance {resource} publicly accessible ({action})."
+  events:
+    [
+      ModifyDBInstance,
+      CreateDBInstance,
+      RestoreDBInstanceFromDBSnapshot,
+      RestoreDBInstanceToPointInTime,
+    ]
   source: rds.amazonaws.com
   when:
     path: requestParameters.publiclyAccessible
     op: equals
     value: true
   tags: [network, exposure]
+
+- id: TL-021
+  name: Instance metadata allows IMDSv1
+  severity: medium
+  description: "{actor} made session tokens optional for instance metadata, so a request-forgery bug on the instance could expose its role credentials."
+  events: [ModifyInstanceMetadataOptions]
+  source: ec2.amazonaws.com
+  when:
+    any:
+      - path: requestParameters.ModifyInstanceMetadataOptionsRequest.HttpTokens
+        op: equals
+        value: optional
+      - path: requestParameters.httpTokens
+        op: equals
+        value: optional
+  tags: [ec2, exposure]

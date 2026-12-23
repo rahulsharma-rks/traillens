@@ -1,0 +1,25 @@
+name: Missing rule
+description: Something risky that TrailLens does not flag
+labels: [rule-idea]
+body:
+  - type: input
+    id: event
+    attributes:
+      label: CloudTrail event name
+      description: "For example, DeleteBucket"
+    validations:
+      required: true
+  - type: textarea
+    id: why
+    attributes:
+      label: Why does it matter, and when is it normal?
+      description: The second half helps keep the rule quiet.
+    validations:
+      required: true
+  - type: checkboxes
+    id: safe
+    attributes:
+      label: No real log data
+      options:
+        - label: I replaced account IDs, names, ARNs, IP addresses and resource names, or left them out.
+          required: true

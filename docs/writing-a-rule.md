@@ -15,7 +15,12 @@ A rule is a YAML file, either one rule or a list of rules.
 ## Before you open a pull request
 
 1. Test it against a sanitized real export. Count how many harmless events it flags; if it is more than a handful, tighten it.
-2. Add a synthetic event to `scripts/make-sample.js` that triggers it and a benign twin that does not, regenerate the sample (`npm run sample`), and add an assertion in `test/rules.test.js`.
-3. Run `npm test`. Never include real account IDs, names or IPs.
+2. Add the rule to `CASES` in `test/rule-cases.test.js`: at least one event it must flag and one near-miss it must not. The tests fail for a rule without cases.
+3. If it fits an ATT&CK technique, add `attack: [T1098.001]` and `tactics: [persistence]`. Check the ID on attack.mitre.org; version 19 replaced Defense Evasion with Stealth and Defense Impairment and renumbered T1562. If nothing fits, leave both out: a wrong ID is worse than none.
+4. Run `npm test`. Never include real account IDs, names or IPs.
+
+The `public_policy` operator is true when a policy allows everyone (`Principal: "*"`) with no condition. It reads each statement separately, so a "deny everyone without TLS" statement does not match. `outside_account` is true when an account ID, ARN or policy names an AWS account other than the one that made the record; use `{accounts}` in the description to show it.
+
+Rules in `rules/sequences.yml` use `correlate` to look at several events. They are built in only; imported files cannot use it yet. Test them in `test/sequences.test.js`, and add an attack and a look-alike piece of normal work to `test/scenarios.test.js`.
 
 Prefer high-confidence rules. A rule that cries wolf gets the whole tool uninstalled.

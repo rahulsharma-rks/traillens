@@ -1,6 +1,6 @@
 {
   "name": "traillens",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Turn exported AWS CloudTrail logs into a readable, risk-flagged timeline. Runs entirely in your browser.",
   "license": "MIT",
   "private": true,
@@ -8,11 +8,17 @@
     "build": "node scripts/build-web.js",
     "sample": "node scripts/make-sample.js && node scripts/build-web.js",
     "test": "node scripts/run-tests.js",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
     "check:logs": "node scripts/check-no-real-logs.js"
   },
   "devDependencies": {
+    "axe-core": "^4.14.1",
     "js-yaml": "^4.1.0",
-    "playwright-core": "^1.50.0"
+    "playwright-core": "^1.50.0",
+    "prettier": "3.10.3"
   },
-  "engines": { "node": ">=18" }
+  "engines": {
+    "node": ">=18"
+  }
 }

@@ -1,0 +1,36 @@
+# Unusual servers, the usual sign of someone mining on your bill.
+- id: TL-047
+  name: Very large or GPU servers started
+  severity: medium
+  description: "{actor} started very large or GPU servers in {region}. Confirm this was planned; they are expensive and popular for mining."
+  events: [RunInstances]
+  source: ec2.amazonaws.com
+  when:
+    path: requestParameters.instanceType
+    op: regex
+    value: '^(p[2-9]|g[4-9]|gr\d|trn|dl\d|inf|f[12])[a-z0-9-]*\.|\.(metal|(1[6-9]|[2-9]\d|\d{3})xlarge)'
+  tags: [ec2, cost]
+  attack: [T1496.001]
+  tactics: [impact]
+
+- id: TL-048
+  name: Resources created in a new region
+  severity: high
+  description: "{actor} ran {action} in {region}, a region where nothing was changed before in the loaded data."
+  events:
+    [
+      RunInstances,
+      RequestSpotInstances,
+      RequestSpotFleet,
+      CreateFleet,
+      CreateAutoScalingGroup,
+      CreateCluster,
+      RunTask,
+      CreateFunction20150331,
+      CreateNotebookInstance,
+      CreateTrainingJob,
+    ]
+  correlate: { type: new_region, min_events: 100, min_days: 3 }
+  tags: [anomaly, cost]
+  attack: [T1535]
+  tactics: [stealth]

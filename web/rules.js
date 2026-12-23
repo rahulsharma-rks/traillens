@@ -27,6 +27,12 @@ window.TRAILLENS_RULES = [
   "tags": [
    "network",
    "exposure"
+  ],
+  "attack": [
+   "T1686.001"
+  ],
+  "tactics": [
+   "defense-impairment"
   ]
  },
  {
@@ -54,6 +60,13 @@ window.TRAILLENS_RULES = [
   "tags": [
    "iam",
    "root"
+  ],
+  "attack": [
+   "T1078.004"
+  ],
+  "tactics": [
+   "initial-access",
+   "privilege-escalation"
   ]
  },
  {
@@ -76,13 +89,20 @@ window.TRAILLENS_RULES = [
   "tags": [
    "iam",
    "privilege-escalation"
+  ],
+  "attack": [
+   "T1098.003"
+  ],
+  "tactics": [
+   "persistence",
+   "privilege-escalation"
   ]
  },
  {
   "id": "TL-004",
   "name": "Inline policy allows all actions",
   "severity": "high",
-  "description": "{actor} wrote an inline policy on {resource} that allows Action \"*\".",
+  "description": "{actor} wrote an inline policy on {resource} that allows every action, or every IAM action.",
   "events": [
    "PutUserPolicy",
    "PutRolePolicy",
@@ -99,13 +119,20 @@ window.TRAILLENS_RULES = [
     {
      "path": "requestParameters.policyDocument",
      "op": "regex",
-     "value": "\"Action\"\\s*:\\s*\"\\*\""
+     "value": "\"Action\"\\s*:\\s*(\\[[^\\]]*)?\"(\\*|iam:\\*)\""
     }
    ]
   },
   "include_failed": false,
   "tags": [
    "iam",
+   "privilege-escalation"
+  ],
+  "attack": [
+   "T1098.003"
+  ],
+  "tactics": [
+   "persistence",
    "privilege-escalation"
   ]
  },
@@ -123,6 +150,13 @@ window.TRAILLENS_RULES = [
   "tags": [
    "iam",
    "credentials"
+  ],
+  "attack": [
+   "T1098.001"
+  ],
+  "tactics": [
+   "persistence",
+   "privilege-escalation"
   ]
  },
  {
@@ -138,6 +172,12 @@ window.TRAILLENS_RULES = [
   "include_failed": false,
   "tags": [
    "iam"
+  ],
+  "attack": [
+   "T1136.003"
+  ],
+  "tactics": [
+   "persistence"
   ]
  },
  {
@@ -155,6 +195,14 @@ window.TRAILLENS_RULES = [
   "tags": [
    "iam",
    "mfa"
+  ],
+  "attack": [
+   "T1556.006"
+  ],
+  "tactics": [
+   "persistence",
+   "defense-impairment",
+   "credential-access"
   ]
  },
  {
@@ -168,6 +216,14 @@ window.TRAILLENS_RULES = [
   "source": null,
   "when": {
    "all": [
+    {
+     "path": "userIdentity.type",
+     "op": "in",
+     "value": [
+      "IAMUser",
+      "Root"
+     ]
+    },
     {
      "path": "additionalEventData.MFAUsed",
      "op": "equals",
@@ -184,7 +240,9 @@ window.TRAILLENS_RULES = [
   "tags": [
    "iam",
    "mfa"
-  ]
+  ],
+  "attack": [],
+  "tactics": []
  },
  {
   "id": "TL-009",
@@ -199,7 +257,9 @@ window.TRAILLENS_RULES = [
   "include_failed": false,
   "tags": [
    "iam"
-  ]
+  ],
+  "attack": [],
+  "tactics": []
  },
  {
   "id": "TL-010",
@@ -219,15 +279,24 @@ window.TRAILLENS_RULES = [
   "tags": [
    "data",
    "exposure"
+  ],
+  "attack": [
+   "T1537"
+  ],
+  "tactics": [
+   "exfiltration"
   ]
  },
  {
   "id": "TL-011",
   "name": "RDS instance made publicly accessible",
-  "severity": "medium",
-  "description": "{actor} set RDS instance {resource} to publicly accessible.",
+  "severity": "high",
+  "description": "{actor} made RDS instance {resource} publicly accessible ({action}).",
   "events": [
-   "ModifyDBInstance"
+   "ModifyDBInstance",
+   "CreateDBInstance",
+   "RestoreDBInstanceFromDBSnapshot",
+   "RestoreDBInstanceToPointInTime"
   ],
   "source": "rds.amazonaws.com",
   "when": {
@@ -239,7 +308,9 @@ window.TRAILLENS_RULES = [
   "tags": [
    "network",
    "exposure"
-  ]
+  ],
+  "attack": [],
+  "tactics": []
  },
  {
   "id": "TL-012",
@@ -254,8 +325,13 @@ window.TRAILLENS_RULES = [
   "when": null,
   "include_failed": false,
   "tags": [
-   "logging",
-   "defense-evasion"
+   "logging"
+  ],
+  "attack": [
+   "T1685.002"
+  ],
+  "tactics": [
+   "defense-impairment"
   ]
  },
  {
@@ -271,8 +347,13 @@ window.TRAILLENS_RULES = [
   "when": null,
   "include_failed": false,
   "tags": [
-   "logging",
-   "defense-evasion"
+   "logging"
+  ],
+  "attack": [
+   "T1685"
+  ],
+  "tactics": [
+   "defense-impairment"
   ]
  },
  {
@@ -287,8 +368,13 @@ window.TRAILLENS_RULES = [
   "when": null,
   "include_failed": false,
   "tags": [
-   "detection",
-   "defense-evasion"
+   "detection"
+  ],
+  "attack": [
+   "T1685"
+  ],
+  "tactics": [
+   "defense-impairment"
   ]
  },
  {
@@ -306,6 +392,12 @@ window.TRAILLENS_RULES = [
   "tags": [
    "kms",
    "destruction"
+  ],
+  "attack": [
+   "T1485"
+  ],
+  "tactics": [
+   "impact"
   ]
  },
  {
@@ -322,7 +414,9 @@ window.TRAILLENS_RULES = [
   "tags": [
    "s3",
    "exposure"
-  ]
+  ],
+  "attack": [],
+  "tactics": []
  },
  {
   "id": "TL-017",
@@ -337,6 +431,1022 @@ window.TRAILLENS_RULES = [
   "include_failed": false,
   "tags": [
    "s3"
+  ],
+  "attack": [],
+  "tactics": []
+ },
+ {
+  "id": "TL-018",
+  "name": "Role can be assumed by anyone",
+  "severity": "high",
+  "description": "{actor} set a trust policy on role {resource} with a wildcard principal. Unless a condition limits it, any AWS account can assume the role.",
+  "events": [
+   "CreateRole",
+   "UpdateAssumeRolePolicy"
+  ],
+  "source": "iam.amazonaws.com",
+  "when": {
+   "any": [
+    {
+     "path": "requestParameters.policyDocument",
+     "op": "regex",
+     "value": "\"(Principal|AWS)\"\\s*:\\s*(\\[\\s*)?\"\\*\""
+    },
+    {
+     "path": "requestParameters.assumeRolePolicyDocument",
+     "op": "regex",
+     "value": "\"(Principal|AWS)\"\\s*:\\s*(\\[\\s*)?\"\\*\""
+    }
+   ]
+  },
+  "include_failed": false,
+  "tags": [
+   "iam",
+   "exposure"
+  ],
+  "attack": [
+   "T1098"
+  ],
+  "tactics": [
+   "persistence",
+   "privilege-escalation"
   ]
+ },
+ {
+  "id": "TL-019",
+  "name": "Console password set for another user",
+  "severity": "medium",
+  "description": "{actor} set a console password for {resource} ({action}). Confirm this was expected.",
+  "events": [
+   "CreateLoginProfile",
+   "UpdateLoginProfile"
+  ],
+  "source": "iam.amazonaws.com",
+  "when": null,
+  "include_failed": false,
+  "tags": [
+   "iam",
+   "credentials"
+  ],
+  "attack": [
+   "T1098.001"
+  ],
+  "tactics": [
+   "persistence",
+   "privilege-escalation"
+  ]
+ },
+ {
+  "id": "TL-020",
+  "name": "Managed policy allows all actions",
+  "severity": "high",
+  "description": "{actor} ran {action} on {resource} with a policy that allows every action, or every IAM action.",
+  "events": [
+   "CreatePolicy",
+   "CreatePolicyVersion"
+  ],
+  "source": "iam.amazonaws.com",
+  "when": {
+   "all": [
+    {
+     "path": "requestParameters.policyDocument",
+     "op": "regex",
+     "value": "\"Effect\"\\s*:\\s*\"Allow\""
+    },
+    {
+     "path": "requestParameters.policyDocument",
+     "op": "regex",
+     "value": "\"Action\"\\s*:\\s*(\\[[^\\]]*)?\"(\\*|iam:\\*)\""
+    }
+   ]
+  },
+  "include_failed": false,
+  "tags": [
+   "iam",
+   "privilege-escalation"
+  ],
+  "attack": [
+   "T1098.003"
+  ],
+  "tactics": [
+   "persistence",
+   "privilege-escalation"
+  ]
+ },
+ {
+  "id": "TL-021",
+  "name": "Instance metadata allows IMDSv1",
+  "severity": "medium",
+  "description": "{actor} made session tokens optional for instance metadata, so a request-forgery bug on the instance could expose its role credentials.",
+  "events": [
+   "ModifyInstanceMetadataOptions"
+  ],
+  "source": "ec2.amazonaws.com",
+  "when": {
+   "any": [
+    {
+     "path": "requestParameters.ModifyInstanceMetadataOptionsRequest.HttpTokens",
+     "op": "equals",
+     "value": "optional"
+    },
+    {
+     "path": "requestParameters.httpTokens",
+     "op": "equals",
+     "value": "optional"
+    }
+   ]
+  },
+  "include_failed": false,
+  "tags": [
+   "ec2",
+   "exposure"
+  ],
+  "attack": [],
+  "tactics": []
+ },
+ {
+  "id": "TL-022",
+  "name": "Account-wide S3 public access block removed",
+  "severity": "high",
+  "description": "{actor} removed the S3 public access block for the whole account, so any bucket can be made public.",
+  "events": [
+   "DeleteAccountPublicAccessBlock"
+  ],
+  "source": "s3.amazonaws.com",
+  "when": null,
+  "include_failed": false,
+  "tags": [
+   "s3",
+   "exposure"
+  ],
+  "attack": [],
+  "tactics": []
+ },
+ {
+  "id": "TL-023",
+  "name": "VPC flow logs deleted",
+  "severity": "high",
+  "description": "{actor} deleted VPC flow logs, so network traffic may no longer be recorded.",
+  "events": [
+   "DeleteFlowLogs"
+  ],
+  "source": "ec2.amazonaws.com",
+  "when": null,
+  "include_failed": false,
+  "tags": [
+   "logging"
+  ],
+  "attack": [
+   "T1685.002"
+  ],
+  "tactics": [
+   "defense-impairment"
+  ]
+ },
+ {
+  "id": "TL-024",
+  "name": "CloudWatch log group deleted",
+  "severity": "medium",
+  "description": "{actor} deleted log group {resource} and everything stored in it.",
+  "events": [
+   "DeleteLogGroup"
+  ],
+  "source": "logs.amazonaws.com",
+  "when": null,
+  "include_failed": false,
+  "tags": [
+   "logging"
+  ],
+  "attack": [
+   "T1685.002"
+  ],
+  "tactics": [
+   "defense-impairment"
+  ]
+ },
+ {
+  "id": "TL-025",
+  "name": "CloudTrail coverage reduced",
+  "severity": "medium",
+  "description": "{actor} ran {action} on trail {resource} with settings that record less, or send the logs to another bucket. Check that it still covers what you rely on.",
+  "events": [
+   "UpdateTrail",
+   "PutEventSelectors"
+  ],
+  "source": "cloudtrail.amazonaws.com",
+  "when": {
+   "any": [
+    {
+     "path": "requestParameters.isMultiRegionTrail",
+     "op": "equals",
+     "value": false
+    },
+    {
+     "path": "requestParameters.includeGlobalServiceEvents",
+     "op": "equals",
+     "value": false
+    },
+    {
+     "path": "requestParameters.enableLogFileValidation",
+     "op": "equals",
+     "value": false
+    },
+    {
+     "path": "requestParameters.s3BucketName",
+     "op": "exists"
+    },
+    {
+     "path": "requestParameters.eventSelectors[*].includeManagementEvents",
+     "op": "equals",
+     "value": false
+    },
+    {
+     "path": "requestParameters.eventSelectors[*].readWriteType",
+     "op": "in",
+     "value": [
+      "ReadOnly",
+      "WriteOnly"
+     ]
+    },
+    {
+     "path": "requestParameters.eventSelectors[*].excludeManagementEventSources[*]",
+     "op": "exists"
+    },
+    {
+     "all": [
+      {
+       "path": "requestParameters.advancedEventSelectors[*].fieldSelectors[*]",
+       "op": "exists"
+      },
+      {
+       "not": {
+        "path": "requestParameters.advancedEventSelectors[*].fieldSelectors[*].equals[*]",
+        "op": "equals",
+        "value": "Management"
+       }
+      }
+     ]
+    }
+   ]
+  },
+  "include_failed": false,
+  "tags": [
+   "logging"
+  ],
+  "attack": [
+   "T1685.002"
+  ],
+  "tactics": [
+   "defense-impairment"
+  ]
+ },
+ {
+  "id": "TL-026",
+  "name": "GuardDuty detector suspended",
+  "severity": "high",
+  "description": "{actor} suspended GuardDuty detector {resource}, pausing threat detection.",
+  "events": [
+   "UpdateDetector"
+  ],
+  "source": "guardduty.amazonaws.com",
+  "when": {
+   "path": "requestParameters.enable",
+   "op": "equals",
+   "value": false
+  },
+  "include_failed": false,
+  "tags": [
+   "detection"
+  ],
+  "attack": [
+   "T1685"
+  ],
+  "tactics": [
+   "defense-impairment"
+  ]
+ },
+ {
+  "id": "TL-027",
+  "name": "Security Hub disabled",
+  "severity": "high",
+  "description": "{actor} disabled Security Hub in {region}, so its findings and checks stop.",
+  "events": [
+   "DisableSecurityHub"
+  ],
+  "source": "securityhub.amazonaws.com",
+  "when": null,
+  "include_failed": false,
+  "tags": [
+   "detection"
+  ],
+  "attack": [
+   "T1685"
+  ],
+  "tactics": [
+   "defense-impairment"
+  ]
+ },
+ {
+  "id": "TL-028",
+  "name": "Account left the organization",
+  "severity": "high",
+  "description": "{actor} removed this account from its AWS organization, so organization-wide guardrails no longer apply.",
+  "events": [
+   "LeaveOrganization"
+  ],
+  "source": "organizations.amazonaws.com",
+  "when": null,
+  "include_failed": false,
+  "tags": [
+   "organization"
+  ],
+  "attack": [
+   "T1666"
+  ],
+  "tactics": [
+   "defense-impairment"
+  ]
+ },
+ {
+  "id": "TL-029",
+  "name": "AMI made public",
+  "severity": "high",
+  "description": "{actor} shared AMI {resource} with all AWS accounts.",
+  "events": [
+   "ModifyImageAttribute"
+  ],
+  "source": "ec2.amazonaws.com",
+  "when": {
+   "path": "requestParameters.launchPermission.add.items[*].group",
+   "op": "equals",
+   "value": "all"
+  },
+  "include_failed": false,
+  "tags": [
+   "data",
+   "exposure"
+  ],
+  "attack": [
+   "T1537"
+  ],
+  "tactics": [
+   "exfiltration"
+  ]
+ },
+ {
+  "id": "TL-030",
+  "name": "RDS snapshot made public",
+  "severity": "high",
+  "description": "{actor} shared database snapshot {resource} with all AWS accounts.",
+  "events": [
+   "ModifyDBSnapshotAttribute",
+   "ModifyDBClusterSnapshotAttribute"
+  ],
+  "source": "rds.amazonaws.com",
+  "when": {
+   "path": "requestParameters.valuesToAdd[*]",
+   "op": "equals",
+   "value": "all"
+  },
+  "include_failed": false,
+  "tags": [
+   "data",
+   "exposure"
+  ],
+  "attack": [
+   "T1537"
+  ],
+  "tactics": [
+   "exfiltration"
+  ]
+ },
+ {
+  "id": "TL-031",
+  "name": "Lambda function can be invoked by anyone",
+  "severity": "high",
+  "description": "{actor} allowed any principal to invoke Lambda function {resource}. Unless a condition limits it, the function is public.",
+  "events": [
+   "AddPermission20150331v2"
+  ],
+  "source": "lambda.amazonaws.com",
+  "when": {
+   "path": "requestParameters.principal",
+   "op": "equals",
+   "value": "*"
+  },
+  "include_failed": false,
+  "tags": [
+   "lambda",
+   "exposure"
+  ],
+  "attack": [],
+  "tactics": []
+ },
+ {
+  "id": "TL-032",
+  "name": "Sensitive action denied",
+  "severity": "medium",
+  "description": "{actor} tried to run {action} on {resource} from {source_ip} and was denied. Nothing changed, but check why it was attempted.",
+  "events": [
+   "AttachUserPolicy",
+   "AttachRolePolicy",
+   "AttachGroupPolicy",
+   "PutUserPolicy",
+   "PutRolePolicy",
+   "PutGroupPolicy",
+   "CreatePolicyVersion",
+   "SetDefaultPolicyVersion",
+   "UpdateAssumeRolePolicy",
+   "AddUserToGroup",
+   "CreateUser",
+   "CreateAccessKey",
+   "CreateLoginProfile",
+   "UpdateLoginProfile",
+   "DeactivateMFADevice",
+   "DeleteVirtualMFADevice",
+   "StopLogging",
+   "DeleteTrail",
+   "UpdateTrail",
+   "PutEventSelectors",
+   "StopConfigurationRecorder",
+   "DeleteConfigurationRecorder",
+   "DeleteDetector",
+   "DisableSecurityHub",
+   "DeleteFlowLogs",
+   "DeleteBucketPublicAccessBlock",
+   "DeleteAccountPublicAccessBlock",
+   "ScheduleKeyDeletion",
+   "DisableKey",
+   "LeaveOrganization",
+   "ModifySnapshotAttribute",
+   "ModifyImageAttribute",
+   "ModifyDBSnapshotAttribute",
+   "ModifyDBClusterSnapshotAttribute"
+  ],
+  "source": null,
+  "when": {
+   "path": "errorCode",
+   "op": "regex",
+   "value": "AccessDenied|UnauthorizedOperation"
+  },
+  "include_failed": true,
+  "tags": [
+   "attempt"
+  ],
+  "attack": [],
+  "tactics": []
+ },
+ {
+  "id": "TL-033",
+  "name": "S3 bucket opened to everyone",
+  "severity": "high",
+  "description": "{actor} set a policy on bucket {resource} that lets anyone on the internet use it, unless a public access block stops it.",
+  "events": [
+   "PutBucketPolicy"
+  ],
+  "source": "s3.amazonaws.com",
+  "when": {
+   "path": "requestParameters.bucketPolicy",
+   "op": "public_policy"
+  },
+  "include_failed": false,
+  "tags": [
+   "s3",
+   "exposure"
+  ],
+  "attack": [],
+  "tactics": []
+ },
+ {
+  "id": "TL-034",
+  "name": "Root access key created",
+  "severity": "critical",
+  "description": "The root account created an access key for itself from {source_ip}. Root keys have unlimited rights; delete the key and find out who made it.",
+  "events": [
+   "CreateAccessKey"
+  ],
+  "source": "iam.amazonaws.com",
+  "when": {
+   "all": [
+    {
+     "path": "userIdentity.type",
+     "op": "equals",
+     "value": "Root"
+    },
+    {
+     "any": [
+      {
+       "path": "requestParameters.userName",
+       "op": "not_exists"
+      },
+      {
+       "path": "requestParameters.userName",
+       "op": "equals",
+       "value": "root"
+      }
+     ]
+    }
+   ]
+  },
+  "include_failed": false,
+  "tags": [
+   "iam",
+   "root",
+   "credentials"
+  ],
+  "attack": [
+   "T1098.001"
+  ],
+  "tactics": [
+   "persistence",
+   "privilege-escalation"
+  ]
+ },
+ {
+  "id": "TL-035",
+  "name": "Sign-in from a new network",
+  "severity": "medium",
+  "description": "{actor} signed in to the console from {source_ip}, a network this person had not used before in the loaded data.",
+  "events": [
+   "ConsoleLogin"
+  ],
+  "source": null,
+  "when": null,
+  "include_failed": false,
+  "tags": [
+   "iam",
+   "anomaly"
+  ],
+  "attack": [
+   "T1078.004"
+  ],
+  "tactics": [
+   "initial-access"
+  ],
+  "correlate": {
+   "type": "new_network",
+   "who": "person",
+   "min_events": 20,
+   "min_days": 3,
+   "max_networks": 5
+  }
+ },
+ {
+  "id": "TL-036",
+  "name": "Steps of an account takeover",
+  "severity": "critical",
+  "description": "{action} by {actor} from {source_ip} completed a sequence that looks like an account takeover: a suspicious start, then at least two of new credentials, admin rights and disabled defences.",
+  "events": [],
+  "source": null,
+  "when": null,
+  "include_failed": false,
+  "tags": [
+   "sequence"
+  ],
+  "attack": [],
+  "tactics": [],
+  "correlate": {
+   "type": "sequence",
+   "within_minutes": 1440,
+   "at_least": 3,
+   "start": "suspicious start",
+   "strong_start": [
+    "TL-040"
+   ],
+   "stages": {
+    "suspicious start": [
+     "TL-008",
+     "TL-035",
+     "TL-038",
+     "TL-039",
+     "TL-040"
+    ],
+    "new credentials": [
+     "TL-005",
+     "TL-006",
+     "TL-019",
+     "TL-034"
+    ],
+    "admin rights": [
+     "TL-003",
+     "TL-004",
+     "TL-018",
+     "TL-020",
+     "TL-042"
+    ],
+    "disabled defences": [
+     "TL-007",
+     "TL-012",
+     "TL-013",
+     "TL-014",
+     "TL-023",
+     "TL-025",
+     "TL-026",
+     "TL-027",
+     "TL-028"
+    ]
+   }
+  }
+ },
+ {
+  "id": "TL-037",
+  "name": "Data read during a likely takeover",
+  "severity": "critical",
+  "description": "{actor} ran {action} on {resource} from {source_ip} after signs that these credentials were taken over. Treat what was read as exposed. Only the first read of each item is flagged.",
+  "events": [
+   "GetSecretValue",
+   "BatchGetSecretValue",
+   "GetObject",
+   "GetParameter",
+   "GetParameters",
+   "GetParametersByPath",
+   "GetPasswordData"
+  ],
+  "source": null,
+  "when": null,
+  "include_failed": false,
+  "tags": [
+   "sequence",
+   "data"
+  ],
+  "attack": [
+   "T1555.006",
+   "T1530"
+  ],
+  "tactics": [
+   "credential-access",
+   "collection"
+  ],
+  "correlate": {
+   "type": "follows",
+   "rule": "TL-036",
+   "within_minutes": 1440
+  }
+ },
+ {
+  "id": "TL-038",
+  "name": "Several sensitive actions denied",
+  "severity": "high",
+  "description": "{actor} was denied more than one kind of sensitive action within an hour, most recently {action} from {source_ip}. This is how someone looks for a way to gain rights or hide.",
+  "events": [],
+  "source": null,
+  "when": null,
+  "include_failed": false,
+  "tags": [
+   "sequence",
+   "attempt"
+  ],
+  "attack": [],
+  "tactics": [],
+  "correlate": {
+   "type": "repeats",
+   "rules": [
+    "TL-032"
+   ],
+   "within_minutes": 60,
+   "distinct_actions": 2
+  }
+ },
+ {
+  "id": "TL-039",
+  "name": "Access keys used from a new network",
+  "severity": "medium",
+  "description": "{actor} made an API call ({action}) from {source_ip}, a network this user had not used before in the loaded data.",
+  "events": [],
+  "source": null,
+  "when": null,
+  "include_failed": false,
+  "tags": [
+   "iam",
+   "anomaly"
+  ],
+  "attack": [
+   "T1078.004"
+  ],
+  "tactics": [
+   "initial-access"
+  ],
+  "correlate": {
+   "type": "new_network",
+   "who": "person",
+   "min_events": 20,
+   "min_days": 3,
+   "max_networks": 5
+  }
+ },
+ {
+  "id": "TL-040",
+  "name": "Role credentials used from a new network",
+  "severity": "high",
+  "description": "Credentials of {actor} were used from {source_ip} ({action}). This role always worked from the same networks before, so its credentials may have been copied off the server.",
+  "events": [],
+  "source": null,
+  "when": null,
+  "include_failed": false,
+  "tags": [
+   "iam",
+   "anomaly"
+  ],
+  "attack": [
+   "T1078.004"
+  ],
+  "tactics": [
+   "initial-access"
+  ],
+  "correlate": {
+   "type": "new_network",
+   "who": "role",
+   "min_events": 100,
+   "min_days": 3,
+   "max_networks": 2
+  }
+ },
+ {
+  "id": "TL-041",
+  "name": "Data shared with another account",
+  "severity": "high",
+  "description": "{actor} gave AWS account {accounts} access to {resource}. If you know this account, add it to the accounts you trust.",
+  "events": [
+   "ModifySnapshotAttribute",
+   "ModifyImageAttribute",
+   "ModifyDBSnapshotAttribute",
+   "ModifyDBClusterSnapshotAttribute",
+   "PutBucketPolicy"
+  ],
+  "source": null,
+  "when": {
+   "any": [
+    {
+     "path": "requestParameters.createVolumePermission.add.items[*].userId",
+     "op": "outside_account"
+    },
+    {
+     "path": "requestParameters.launchPermission.add.items[*].userId",
+     "op": "outside_account"
+    },
+    {
+     "path": "requestParameters.valuesToAdd[*]",
+     "op": "outside_account"
+    },
+    {
+     "path": "requestParameters.bucketPolicy",
+     "op": "outside_account"
+    }
+   ]
+  },
+  "include_failed": false,
+  "tags": [
+   "data",
+   "exposure"
+  ],
+  "attack": [
+   "T1537"
+  ],
+  "tactics": [
+   "exfiltration"
+  ],
+  "outside": true
+ },
+ {
+  "id": "TL-042",
+  "name": "Role opened to another account",
+  "severity": "high",
+  "description": "{actor} allowed AWS account {accounts} to assume role {resource}. If you know this account, add it to the accounts you trust.",
+  "events": [
+   "CreateRole",
+   "UpdateAssumeRolePolicy"
+  ],
+  "source": "iam.amazonaws.com",
+  "when": {
+   "any": [
+    {
+     "path": "requestParameters.policyDocument",
+     "op": "outside_account"
+    },
+    {
+     "path": "requestParameters.assumeRolePolicyDocument",
+     "op": "outside_account"
+    }
+   ]
+  },
+  "include_failed": false,
+  "tags": [
+   "iam",
+   "exposure"
+  ],
+  "attack": [
+   "T1098"
+  ],
+  "tactics": [
+   "persistence",
+   "privilege-escalation"
+  ],
+  "outside": true
+ },
+ {
+  "id": "TL-043",
+  "name": "Database deleted without a final snapshot",
+  "severity": "high",
+  "description": "{actor} deleted database {resource} and skipped the final snapshot, so it can only be restored from older backups.",
+  "events": [
+   "DeleteDBInstance",
+   "DeleteDBCluster"
+  ],
+  "source": "rds.amazonaws.com",
+  "when": {
+   "path": "requestParameters.skipFinalSnapshot",
+   "op": "equals",
+   "value": true
+  },
+  "include_failed": false,
+  "tags": [
+   "data",
+   "destruction"
+  ],
+  "attack": [
+   "T1485"
+  ],
+  "tactics": [
+   "impact"
+  ]
+ },
+ {
+  "id": "TL-044",
+  "name": "Protection against data loss removed",
+  "severity": "medium",
+  "description": "{actor} ran {action} on {resource}, removing versioning, backups or deletion protection.",
+  "events": [
+   "PutBucketVersioning",
+   "ModifyDBInstance",
+   "ModifyDBCluster",
+   "DeleteBackupVault",
+   "DeleteRecoveryPoint",
+   "DeleteDBInstanceAutomatedBackup"
+  ],
+  "source": null,
+  "when": {
+   "any": [
+    {
+     "path": "requestParameters.VersioningConfiguration.Status",
+     "op": "equals",
+     "value": "Suspended"
+    },
+    {
+     "path": "requestParameters.versioningConfiguration.status",
+     "op": "equals",
+     "value": "Suspended"
+    },
+    {
+     "path": "requestParameters.deletionProtection",
+     "op": "equals",
+     "value": false
+    },
+    {
+     "path": "requestParameters.backupRetentionPeriod",
+     "op": "equals",
+     "value": 0
+    },
+    {
+     "path": "eventName",
+     "op": "in",
+     "value": [
+      "DeleteBackupVault",
+      "DeleteRecoveryPoint",
+      "DeleteDBInstanceAutomatedBackup"
+     ]
+    }
+   ]
+  },
+  "include_failed": false,
+  "tags": [
+   "data",
+   "destruction"
+  ],
+  "attack": [
+   "T1490"
+  ],
+  "tactics": [
+   "impact"
+  ]
+ },
+ {
+  "id": "TL-045",
+  "name": "Data store deleted",
+  "severity": "medium",
+  "description": "{actor} deleted {resource} ({action}). Confirm it was no longer needed.",
+  "events": [
+   "DeleteBucket",
+   "DeleteDBInstance",
+   "DeleteDBCluster",
+   "DeleteTable",
+   "DeleteFileSystem"
+  ],
+  "source": null,
+  "when": null,
+  "include_failed": false,
+  "tags": [
+   "data",
+   "destruction"
+  ],
+  "attack": [
+   "T1485"
+  ],
+  "tactics": [
+   "impact"
+  ]
+ },
+ {
+  "id": "TL-046",
+  "name": "Several kinds of destructive change",
+  "severity": "high",
+  "description": "{actor} made at least three kinds of destructive change within an hour, most recently {action} on {resource}. This is how ransom attacks and serious mistakes look.",
+  "events": [],
+  "source": null,
+  "when": null,
+  "include_failed": false,
+  "tags": [
+   "sequence",
+   "destruction"
+  ],
+  "attack": [
+   "T1485"
+  ],
+  "tactics": [
+   "impact"
+  ],
+  "correlate": {
+   "type": "repeats",
+   "rules": [
+    "TL-015",
+    "TL-024",
+    "TL-043",
+    "TL-044",
+    "TL-045"
+   ],
+   "within_minutes": 60,
+   "distinct_actions": 3
+  }
+ },
+ {
+  "id": "TL-047",
+  "name": "Very large or GPU servers started",
+  "severity": "medium",
+  "description": "{actor} started very large or GPU servers in {region}. Confirm this was planned; they are expensive and popular for mining.",
+  "events": [
+   "RunInstances"
+  ],
+  "source": "ec2.amazonaws.com",
+  "when": {
+   "path": "requestParameters.instanceType",
+   "op": "regex",
+   "value": "^(p[2-9]|g[4-9]|gr\\d|trn|dl\\d|inf|f[12])[a-z0-9-]*\\.|\\.(metal|(1[6-9]|[2-9]\\d|\\d{3})xlarge)"
+  },
+  "include_failed": false,
+  "tags": [
+   "ec2",
+   "cost"
+  ],
+  "attack": [
+   "T1496.001"
+  ],
+  "tactics": [
+   "impact"
+  ]
+ },
+ {
+  "id": "TL-048",
+  "name": "Resources created in a new region",
+  "severity": "high",
+  "description": "{actor} ran {action} in {region}, a region where nothing was changed before in the loaded data.",
+  "events": [
+   "RunInstances",
+   "RequestSpotInstances",
+   "RequestSpotFleet",
+   "CreateFleet",
+   "CreateAutoScalingGroup",
+   "CreateCluster",
+   "RunTask",
+   "CreateFunction20150331",
+   "CreateNotebookInstance",
+   "CreateTrainingJob"
+  ],
+  "source": null,
+  "when": null,
+  "include_failed": false,
+  "tags": [
+   "anomaly",
+   "cost"
+  ],
+  "attack": [
+   "T1535"
+  ],
+  "tactics": [
+   "stealth"
+  ],
+  "correlate": {
+   "type": "new_region",
+   "min_events": 100,
+   "min_days": 3
+  }
  }
 ];

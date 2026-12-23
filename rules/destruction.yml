@@ -1,0 +1,72 @@
+# Data loss, and removing what protects against it.
+- id: TL-043
+  name: Database deleted without a final snapshot
+  severity: high
+  description: "{actor} deleted database {resource} and skipped the final snapshot, so it can only be restored from older backups."
+  events: [DeleteDBInstance, DeleteDBCluster]
+  source: rds.amazonaws.com
+  when:
+    path: requestParameters.skipFinalSnapshot
+    op: equals
+    value: true
+  tags: [data, destruction]
+  attack: [T1485]
+  tactics: [impact]
+
+- id: TL-044
+  name: Protection against data loss removed
+  severity: medium
+  description: "{actor} ran {action} on {resource}, removing versioning, backups or deletion protection."
+  events:
+    [
+      PutBucketVersioning,
+      ModifyDBInstance,
+      ModifyDBCluster,
+      DeleteBackupVault,
+      DeleteRecoveryPoint,
+      DeleteDBInstanceAutomatedBackup,
+    ]
+  when:
+    any:
+      - path: requestParameters.VersioningConfiguration.Status
+        op: equals
+        value: Suspended
+      - path: requestParameters.versioningConfiguration.status
+        op: equals
+        value: Suspended
+      - path: requestParameters.deletionProtection
+        op: equals
+        value: false
+      - path: requestParameters.backupRetentionPeriod
+        op: equals
+        value: 0
+      - path: eventName
+        op: in
+        value: [DeleteBackupVault, DeleteRecoveryPoint, DeleteDBInstanceAutomatedBackup]
+  tags: [data, destruction]
+  attack: [T1490]
+  tactics: [impact]
+
+- id: TL-045
+  name: Data store deleted
+  severity: medium
+  description: "{actor} deleted {resource} ({action}). Confirm it was no longer needed."
+  events: [DeleteBucket, DeleteDBInstance, DeleteDBCluster, DeleteTable, DeleteFileSystem]
+  tags: [data, destruction]
+  attack: [T1485]
+  tactics: [impact]
+
+- id: TL-046
+  name: Several kinds of destructive change
+  severity: high
+  description: "{actor} made at least three kinds of destructive change within an hour, most recently {action} on {resource}. This is how ransom attacks and serious mistakes look."
+  correlate:
+    {
+      type: repeats,
+      rules: [TL-015, TL-024, TL-043, TL-044, TL-045],
+      within_minutes: 60,
+      distinct_actions: 3,
+    }
+  tags: [sequence, destruction]
+  attack: [T1485]
+  tactics: [impact]

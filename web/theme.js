@@ -3,5 +3,7 @@
   try {
     var t = localStorage.getItem("traillens.theme");
     if (t === "light" || t === "dark") document.documentElement.setAttribute("data-theme", t);
-  } catch (e) { /* storage blocked: fall back to system */ }
+  } catch (e) {
+    /* storage blocked: fall back to system */
+  }
 })();
