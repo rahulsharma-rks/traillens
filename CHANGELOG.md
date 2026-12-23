@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.2.0 (unreleased)
+## 0.2.0 (2026-12-23)
 
 ### Added
 - Analysis in a background worker, with a progress bar and a Stop button. Large imports no longer freeze the page.
