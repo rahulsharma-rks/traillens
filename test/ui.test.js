@@ -818,7 +818,8 @@ test(
       assert.equal(p.get("name"), "Sam");
       assert.equal(p.get("email"), "sam@example.com");
       assert.match(p.get("message"), /new access keys created at night/);
-      assert.match(p.get("details"), /^TrailLens 0\.2\.0 \| Mozilla/);
+      const { version } = require("../package.json");
+      assert.ok(p.get("details").startsWith(`TrailLens ${version} | Mozilla`));
       assert.equal(p.get("bot-field"), "");
       // the visitor stays on the page: the form is replaced by a confirmation that has focus
       assert.match(pg.url(), /\/contact\.html$/);

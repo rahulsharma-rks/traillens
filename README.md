@@ -64,11 +64,9 @@ On the Rules screen, "Quiet known activity" hides flags by actor (`ci-deployer/*
 
 The app has five tabs: Import, Timeline, Rules, Export and Why TrailLens (what it is for, and when it is not the right tool). Contact is a separate page, see below.
 
-## What's new since 0.2
+## What's new in 0.3
 
-Not released as a version yet.
-
-| | 0.2 | Now |
+| | 0.2 | 0.3 |
 |---|---|---|
 | Built-in rules | 48 | 63, each with the reason it matters |
 | Takeovers | A row in the list | A path of connected steps at the top, with a checklist |
