@@ -326,9 +326,12 @@ ui("import: errors are loud, second import dedupes, gzip works, clear resets", a
 ui("export: preview updates and download works", async (pg) => {
   await loadSample(pg);
   await pg.click("#tab-btn-export");
+  // pressed at once, before the checklist reaches the preview: the file must have it anyway
+  const [early] = await Promise.all([pg.waitForEvent("download"), pg.click("#download")]);
+  assert.match(fs.readFileSync(await early.path(), "utf8"), /What to do/);
+  await eventually(async () => assert.match(await text(pg, "#preview-doc"), /What to do/));
   const doc = await text(pg, "#preview-doc");
   assert.match(doc, /Likely account takeover by root/);
-  assert.match(doc, /What to do/);
   assert.doesNotMatch(doc, /192\.0\.2\.99|aws iam/); // redacted unless asked otherwise
   await pg.uncheck("#exp-redact");
   await eventually(async () => assert.match(await text(pg, "#preview-doc"), /start-logging/));
@@ -617,7 +620,9 @@ ui("rule builder: preview, save, persist, active in timeline, delete", async (pg
   assert.equal(await pg.locator("#rulelist li.rule", { hasText: "CUSTOM-001" }).count(), 1);
   await pg.click("#tab-btn-timeline");
   await pg.uncheck("#risky");
-  assert.match(await text(pg, "#tl tbody"), /created bucket acme-build-artifacts/);
+  await eventually(async () =>
+    assert.match(await text(pg, "#tl tbody"), /created bucket acme-build-artifacts/),
+  );
   await pg.click("#tab-btn-rules");
   const li = pg.locator("#rulelist li.rule", { hasText: "CUSTOM-001" });
   await li.getByRole("button", { name: "Delete" }).click();
@@ -678,7 +683,9 @@ ui("rule files: download example, import it back, reject bad ones", async (pg) =
   assert.equal(out[0].id, "EXAMPLE-001");
   await pg.click("#tab-btn-timeline");
   await pg.uncheck("#risky");
-  assert.match(await text(pg, "#tl tbody"), /ran CreateBucket on bucket acme-build-artifacts/);
+  await eventually(async () =>
+    assert.match(await text(pg, "#tl tbody"), /ran CreateBucket on bucket acme-build-artifacts/),
+  );
 });
 
 ui("'+N more rule' expands to list the other rules and stays open when filtering", async (pg) => {
