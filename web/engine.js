@@ -37,6 +37,10 @@
       "dBClusterIdentifier",
       "fileSystemId",
       "backupVaultName",
+      "documentName",
+      "target",
+      "policyId",
+      "subscriptionArn",
     ];
     /* Enterprise tactics as of ATT&CK v20. v19 replaced Defense Evasion with Stealth and Defense Impairment. */
     var TACTICS = [
@@ -731,6 +735,7 @@
      * rule.correlate is one of
      *   {type: new_network, who: person|role, min_events, min_days, max_networks}
      *        any rule event (or any event at all) from a network this identity has not used before
+     *   {type: first_use, min_days}                the first time this identity calls one of the rule's events
      *   {type: new_region, min_events, min_days}   a rule event in a region where nothing was changed before
      *   {type: sequence, within_minutes, at_least, start, strong_start: [rule ids], stages: {name: [rule ids]}}
      *        begins only with the start stage; later steps must come from the same network or a user made during it
@@ -754,7 +759,9 @@
         newRegion = of("new_region"),
         seqs = of("sequence"),
         follows = of("follows"),
-        repeats = of("repeats");
+        repeats = of("repeats"),
+        firstUse = of("first_use"),
+        used = new Set();
       seqs.concat(repeats).forEach(function (r) {
         runs[r.id] = new Map();
       });
@@ -870,6 +877,17 @@
           }
           changes++;
         }
+
+        firstUse.forEach(function (r) {
+          if (!ok || r.events.indexOf(e.action) < 0 || (r.source && e.source !== r.source)) return;
+          var key = r.id + "\n" + who;
+          if (used.has(key)) return;
+          used.add(key);
+          // without some history, everything looks like a first time
+          if (e.ms - first < r.correlate.min_days * 1440 * MIN) return;
+          ids.push(r.id);
+          hit(r, e);
+        });
 
         repeats.forEach(function (r) {
           var c = r.correlate;
@@ -1795,7 +1813,7 @@
         if (!builtin) errs.push("'correlate' rules can only be built in for now");
         else if (
           !isObj(d.correlate) ||
-          ["new_network", "new_region", "sequence", "follows", "repeats"].indexOf(
+          ["new_network", "new_region", "sequence", "follows", "repeats", "first_use"].indexOf(
             d.correlate.type,
           ) < 0
         )

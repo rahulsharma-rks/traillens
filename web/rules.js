@@ -1025,7 +1025,9 @@ window.TRAILLENS_RULES = [
      "TL-005",
      "TL-006",
      "TL-019",
-     "TL-034"
+     "TL-034",
+     "TL-051",
+     "TL-052"
     ],
     "admin rights": [
      "TL-003",
@@ -1043,7 +1045,12 @@ window.TRAILLENS_RULES = [
      "TL-025",
      "TL-026",
      "TL-027",
-     "TL-028"
+     "TL-028",
+     "TL-056",
+     "TL-057",
+     "TL-060",
+     "TL-062",
+     "TL-063"
     ]
    }
   }
@@ -1448,5 +1455,358 @@ window.TRAILLENS_RULES = [
    "min_events": 100,
    "min_days": 3
   }
+ },
+ {
+  "id": "TL-049",
+  "name": "Shell command sent to servers",
+  "severity": "medium",
+  "description": "{actor} used {action} to run a shell script on {resource}. Confirm this was expected.",
+  "events": [
+   "SendCommand"
+  ],
+  "source": "ssm.amazonaws.com",
+  "when": {
+   "path": "requestParameters.documentName",
+   "op": "regex",
+   "value": "AWS-Run(Shell|PowerShell)Script$"
+  },
+  "include_failed": false,
+  "tags": [
+   "ssm",
+   "execution"
+  ],
+  "attack": [
+   "T1651"
+  ],
+  "tactics": [
+   "execution"
+  ]
+ },
+ {
+  "id": "TL-050",
+  "name": "First shell session by this identity",
+  "severity": "low",
+  "description": "{actor} opened a Session Manager shell on {resource}, the first time in the loaded data.",
+  "events": [
+   "StartSession"
+  ],
+  "source": "ssm.amazonaws.com",
+  "when": null,
+  "include_failed": false,
+  "tags": [
+   "ssm",
+   "execution",
+   "anomaly"
+  ],
+  "attack": [
+   "T1651"
+  ],
+  "tactics": [
+   "execution"
+  ],
+  "correlate": {
+   "type": "first_use",
+   "min_days": 3
+  }
+ },
+ {
+  "id": "TL-051",
+  "name": "Identity provider added or changed",
+  "severity": "high",
+  "description": "{actor} ran {action}. Whoever controls that identity provider can sign in to this account.",
+  "events": [
+   "CreateSAMLProvider",
+   "UpdateSAMLProvider",
+   "CreateOpenIDConnectProvider",
+   "UpdateOpenIDConnectProviderThumbprint",
+   "AddClientIDToOpenIDConnectProvider"
+  ],
+  "source": "iam.amazonaws.com",
+  "when": null,
+  "include_failed": false,
+  "tags": [
+   "iam",
+   "persistence"
+  ],
+  "attack": [
+   "T1484.002"
+  ],
+  "tactics": [
+   "privilege-escalation"
+  ]
+ },
+ {
+  "id": "TL-052",
+  "name": "Access key switched back on",
+  "severity": "medium",
+  "description": "{actor} reactivated an access key for {resource}.",
+  "events": [
+   "UpdateAccessKey"
+  ],
+  "source": "iam.amazonaws.com",
+  "when": {
+   "path": "requestParameters.status",
+   "op": "equals",
+   "value": "Active"
+  },
+  "include_failed": false,
+  "tags": [
+   "iam",
+   "credentials"
+  ],
+  "attack": [
+   "T1098.001"
+  ],
+  "tactics": [
+   "persistence"
+  ]
+ },
+ {
+  "id": "TL-053",
+  "name": "Lambda code changed outside a pipeline",
+  "severity": "low",
+  "description": "{actor} replaced the code of Lambda function {resource}. Deployments made through roles are not flagged.",
+  "events": [
+   "UpdateFunctionCode20150331v2"
+  ],
+  "source": "lambda.amazonaws.com",
+  "when": {
+   "path": "userIdentity.type",
+   "op": "in",
+   "value": [
+    "IAMUser",
+    "Root"
+   ]
+  },
+  "include_failed": false,
+  "tags": [
+   "lambda"
+  ],
+  "attack": [],
+  "tactics": []
+ },
+ {
+  "id": "TL-054",
+  "name": "Lambda function URL without authentication",
+  "severity": "high",
+  "description": "{actor} gave Lambda function {resource} a public URL with no authentication.",
+  "events": [
+   "CreateFunctionUrlConfig",
+   "UpdateFunctionUrlConfig"
+  ],
+  "source": "lambda.amazonaws.com",
+  "when": {
+   "path": "requestParameters.authType",
+   "op": "equals",
+   "value": "NONE"
+  },
+  "include_failed": false,
+  "tags": [
+   "lambda",
+   "exposure"
+  ],
+  "attack": [],
+  "tactics": []
+ },
+ {
+  "id": "TL-055",
+  "name": "Server startup script changed",
+  "severity": "high",
+  "description": "{actor} changed the user data of instance {resource}. A script placed there can run with the server's permissions.",
+  "events": [
+   "ModifyInstanceAttribute"
+  ],
+  "source": "ec2.amazonaws.com",
+  "when": {
+   "path": "requestParameters.userData",
+   "op": "exists"
+  },
+  "include_failed": false,
+  "tags": [
+   "ec2",
+   "persistence"
+  ],
+  "attack": [],
+  "tactics": []
+ },
+ {
+  "id": "TL-056",
+  "name": "EventBridge rule disabled",
+  "severity": "medium",
+  "description": "{actor} disabled EventBridge rule {resource}. Alerts or automation that depend on it will stop.",
+  "events": [
+   "DisableRule"
+  ],
+  "source": "events.amazonaws.com",
+  "when": null,
+  "include_failed": false,
+  "tags": [
+   "detection"
+  ],
+  "attack": [
+   "T1685"
+  ],
+  "tactics": [
+   "defense-impairment"
+  ]
+ },
+ {
+  "id": "TL-057",
+  "name": "CloudWatch alarms removed or muted",
+  "severity": "medium",
+  "description": "{actor} ran {action}, so some alarms will no longer notify anyone.",
+  "events": [
+   "DeleteAlarms",
+   "DisableAlarmActions"
+  ],
+  "source": "monitoring.amazonaws.com",
+  "when": null,
+  "include_failed": false,
+  "tags": [
+   "detection"
+  ],
+  "attack": [
+   "T1685"
+  ],
+  "tactics": [
+   "defense-impairment"
+  ]
+ },
+ {
+  "id": "TL-058",
+  "name": "Notification subscription removed",
+  "severity": "low",
+  "description": "{actor} removed an SNS subscription. Check that alerts still reach someone.",
+  "events": [
+   "Unsubscribe"
+  ],
+  "source": "sns.amazonaws.com",
+  "when": null,
+  "include_failed": false,
+  "tags": [
+   "detection"
+  ],
+  "attack": [],
+  "tactics": []
+ },
+ {
+  "id": "TL-059",
+  "name": "First use of Bedrock models",
+  "severity": "medium",
+  "description": "{actor} called a Bedrock model ({action}) for the first time in the loaded data. Stolen keys are often used this way.",
+  "events": [
+   "InvokeModel",
+   "InvokeModelWithResponseStream",
+   "Converse",
+   "ConverseStream"
+  ],
+  "source": "bedrock.amazonaws.com",
+  "when": null,
+  "include_failed": false,
+  "tags": [
+   "ai",
+   "anomaly",
+   "cost"
+  ],
+  "attack": [
+   "T1496.004"
+  ],
+  "tactics": [
+   "impact"
+  ],
+  "correlate": {
+   "type": "first_use",
+   "min_days": 3
+  }
+ },
+ {
+  "id": "TL-060",
+  "name": "Bedrock invocation logging deleted",
+  "severity": "high",
+  "description": "{actor} deleted Bedrock invocation logging, so prompts and responses are no longer recorded.",
+  "events": [
+   "DeleteModelInvocationLoggingConfiguration"
+  ],
+  "source": "bedrock.amazonaws.com",
+  "when": null,
+  "include_failed": false,
+  "tags": [
+   "ai",
+   "logging"
+  ],
+  "attack": [
+   "T1685"
+  ],
+  "tactics": [
+   "defense-impairment"
+  ]
+ },
+ {
+  "id": "TL-061",
+  "name": "Email sending settings changed",
+  "severity": "medium",
+  "description": "{actor} ran {action}, which changes what this account can send by email.",
+  "events": [
+   "PutAccountDetails",
+   "UpdateAccountSendingEnabled",
+   "PutAccountSendingAttributes",
+   "VerifyEmailIdentity",
+   "VerifyDomainIdentity",
+   "CreateEmailIdentity"
+  ],
+  "source": "ses.amazonaws.com",
+  "when": null,
+  "include_failed": false,
+  "tags": [
+   "email"
+  ],
+  "attack": [],
+  "tactics": []
+ },
+ {
+  "id": "TL-062",
+  "name": "Organization guardrail removed",
+  "severity": "high",
+  "description": "{actor} ran {action}, which can remove limits that organization policies place on accounts.",
+  "events": [
+   "DetachPolicy",
+   "DeletePolicy",
+   "DisablePolicyType"
+  ],
+  "source": "organizations.amazonaws.com",
+  "when": null,
+  "include_failed": false,
+  "tags": [
+   "organization"
+  ],
+  "attack": [],
+  "tactics": []
+ },
+ {
+  "id": "TL-063",
+  "name": "Web firewall protection removed",
+  "severity": "high",
+  "description": "{actor} ran {action}, removing web application firewall protection.",
+  "events": [
+   "DeleteWebACL",
+   "DisassociateWebACL",
+   "DeleteRuleGroup"
+  ],
+  "source": null,
+  "when": {
+   "path": "eventSource",
+   "op": "regex",
+   "value": "^waf"
+  },
+  "include_failed": false,
+  "tags": [
+   "waf"
+  ],
+  "attack": [
+   "T1685"
+  ],
+  "tactics": [
+   "defense-impairment"
+  ]
  }
 ];

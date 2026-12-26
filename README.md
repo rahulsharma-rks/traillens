@@ -51,7 +51,7 @@ Full list in the [changelog](CHANGELOG.md).
 
 ## What it flags
 
-48 rules ship in `rules/` (also listed on the Rules screen): security groups opened to the internet, root usage, AdministratorAccess attached, wildcard inline policies, MFA removal, console sign-in without MFA, new access keys, CloudTrail / Config / GuardDuty switched off, KMS key deletion, public snapshots and RDS, S3 public-access-block removal and bucket policy changes, roles anyone can assume, public AMIs and Lambda functions, flow logs and log groups deleted, trail settings that record less, Security Hub disabled, leaving the organization, databases and buckets deleted, backups or versioning removed, and very large or GPU servers. Where a rule matches a [MITRE ATT&CK](https://attack.mitre.org/) technique (v20 IDs) it is tagged, and the Timeline can filter by tactic.
+63 rules ship in `rules/` (also listed on the Rules screen): security groups opened to the internet, root usage, AdministratorAccess attached, wildcard inline policies, MFA removal, console sign-in without MFA, new access keys, CloudTrail / Config / GuardDuty switched off, KMS key deletion, public snapshots and RDS, S3 public-access-block removal and bucket policy changes, roles anyone can assume, public AMIs and Lambda functions, flow logs and log groups deleted, trail settings that record less, Security Hub disabled, leaving the organization, databases and buckets deleted, backups or versioning removed, very large or GPU servers, shell commands sent to servers, new identity providers and reactivated keys, changed Lambda code and startup scripts, muted alerts, removed organization and web firewall guardrails, first-time Bedrock use and email sending changes. Where a rule matches a [MITRE ATT&CK](https://attack.mitre.org/) technique (v20 IDs) it is tagged, and the Timeline can filter by tactic.
 
 Some rules look at several events together:
 
@@ -119,6 +119,6 @@ To report a vulnerability, see [SECURITY.md](SECURITY.md). For what the app stor
 
 ## Status and scope
 
-v0.2 is file-based CloudTrail only. Not included: live AWS polling, accounts or logins, alerting, other clouds. AWS Config snapshots are next. SARIF output has no source file locations, so tools that require them (such as GitHub code scanning) may reject it. The newer rules (TL-018 to TL-048) have only been tested on synthetic events. Rules are heuristics; a flag means "look at this", not "this is an attack".
+v0.2 is file-based CloudTrail only. Not included: live AWS polling, accounts or logins, alerting, other clouds. AWS Config snapshots are next. SARIF output has no source file locations, so tools that require them (such as GitHub code scanning) may reject it. The newer rules (TL-018 to TL-063) have only been tested on synthetic events. Rules are heuristics; a flag means "look at this", not "this is an attack".
 
 MIT licensed.

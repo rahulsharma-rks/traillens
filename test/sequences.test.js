@@ -385,3 +385,39 @@ test("data read: items the person already read from the same network are routine
     ["new"],
   );
 });
+
+const invoke = (at, who, extra) =>
+  ev(at, who, OFFICE, "InvokeModel", "bedrock", { modelId: "example.model" }, extra);
+
+test("bedrock: the first call by an identity is flagged once", () => {
+  const f = found([...history("asha"), invoke(0, "asha"), invoke(1, "asha")], "TL-059");
+  assert.equal(f.length, 1);
+});
+
+test("bedrock: quiet without history, for usual callers, and for refused calls", () => {
+  assert.equal(found([invoke(0, "asha")], "TL-059").length, 0);
+  assert.equal(
+    found([...history("asha"), invoke(-6000, "asha"), invoke(0, "asha")], "TL-059").length,
+    0,
+  );
+  const denied = invoke(0, "asha", { errorCode: "AccessDenied" });
+  assert.equal(found([...history("asha"), denied], "TL-059").length, 0);
+});
+
+test("takeover: a reactivated key and a muted alert count as steps", () => {
+  const f = found(
+    [
+      login(0, "asha", BAD, "No"),
+      ev(1, "asha", BAD, "UpdateAccessKey", "iam", { userName: "old", status: "Active" }),
+      ev(2, "asha", BAD, "DisableRule", "events", { name: "alerts" }),
+    ],
+    "TL-036",
+  );
+  assert.equal(f.length, 1);
+});
+
+test("shell sessions: only the first one by an identity is flagged", () => {
+  const open = (at) => ev(at, "asha", OFFICE, "StartSession", "ssm", { target: "i-1" });
+  assert.equal(found([...history("asha"), open(0), open(5)], "TL-050").length, 1);
+  assert.equal(found([...history("asha"), open(-6000), open(0)], "TL-050").length, 0);
+});

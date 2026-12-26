@@ -74,9 +74,25 @@
     strong_start: [TL-040]
     stages:
       suspicious start: [TL-008, TL-035, TL-038, TL-039, TL-040]
-      new credentials: [TL-005, TL-006, TL-019, TL-034]
+      new credentials: [TL-005, TL-006, TL-019, TL-034, TL-051, TL-052]
       admin rights: [TL-003, TL-004, TL-018, TL-020, TL-042]
-      disabled defences: [TL-007, TL-012, TL-013, TL-014, TL-023, TL-025, TL-026, TL-027, TL-028]
+      disabled defences:
+        [
+          TL-007,
+          TL-012,
+          TL-013,
+          TL-014,
+          TL-023,
+          TL-025,
+          TL-026,
+          TL-027,
+          TL-028,
+          TL-056,
+          TL-057,
+          TL-060,
+          TL-062,
+          TL-063,
+        ]
   tags: [sequence]
 
 - id: TL-037

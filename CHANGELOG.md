@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Added
+- 15 rules (TL-049 to TL-063): shell commands and sessions on servers, identity providers, reactivated access keys, Lambda code and public function URLs, instance user data, disabled alerts, first use of Bedrock, email sending changes, and removed organization or web firewall guardrails.
+- Some of these now count as steps in the account takeover sequence.
+
 ## 0.2.0 (2026-12-23)
 
 ### Added

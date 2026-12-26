@@ -1721,6 +1721,12 @@
         c.max_networks +
         " networks, and networks the organisation has worked from for days."
       );
+    if (c.type === "first_use")
+      return (
+        "The first time an identity does this in the loaded data. Needs " +
+        c.min_days +
+        " days of earlier events."
+      );
     if (c.type === "new_region")
       return (
         "A region where nothing was changed earlier in the loaded data. Needs " +

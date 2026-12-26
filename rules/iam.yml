@@ -170,3 +170,34 @@
   tags: [iam, root, credentials]
   attack: [T1098.001]
   tactics: [persistence, privilege-escalation]
+
+- id: TL-051
+  name: Identity provider added or changed
+  severity: high
+  description: "{actor} ran {action}. Whoever controls that identity provider can sign in to this account."
+  events:
+    [
+      CreateSAMLProvider,
+      UpdateSAMLProvider,
+      CreateOpenIDConnectProvider,
+      UpdateOpenIDConnectProviderThumbprint,
+      AddClientIDToOpenIDConnectProvider,
+    ]
+  source: iam.amazonaws.com
+  tags: [iam, persistence]
+  attack: [T1484.002]
+  tactics: [privilege-escalation]
+
+- id: TL-052
+  name: Access key switched back on
+  severity: medium
+  description: "{actor} reactivated an access key for {resource}."
+  events: [UpdateAccessKey]
+  source: iam.amazonaws.com
+  when:
+    path: requestParameters.status
+    op: equals
+    value: Active
+  tags: [iam, credentials]
+  attack: [T1098.001]
+  tactics: [persistence]

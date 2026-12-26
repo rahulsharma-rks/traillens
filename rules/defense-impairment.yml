@@ -128,3 +128,52 @@
   tags: [organization]
   attack: [T1666]
   tactics: [defense-impairment]
+
+- id: TL-056
+  name: EventBridge rule disabled
+  severity: medium
+  description: "{actor} disabled EventBridge rule {resource}. Alerts or automation that depend on it will stop."
+  events: [DisableRule]
+  source: events.amazonaws.com
+  tags: [detection]
+  attack: [T1685]
+  tactics: [defense-impairment]
+
+- id: TL-057
+  name: CloudWatch alarms removed or muted
+  severity: medium
+  description: "{actor} ran {action}, so some alarms will no longer notify anyone."
+  events: [DeleteAlarms, DisableAlarmActions]
+  source: monitoring.amazonaws.com
+  tags: [detection]
+  attack: [T1685]
+  tactics: [defense-impairment]
+
+- id: TL-058
+  name: Notification subscription removed
+  severity: low
+  description: "{actor} removed an SNS subscription. Check that alerts still reach someone."
+  events: [Unsubscribe]
+  source: sns.amazonaws.com
+  tags: [detection]
+
+- id: TL-062
+  name: Organization guardrail removed
+  severity: high
+  description: "{actor} ran {action}, which can remove limits that organization policies place on accounts."
+  events: [DetachPolicy, DeletePolicy, DisablePolicyType]
+  source: organizations.amazonaws.com
+  tags: [organization]
+
+- id: TL-063
+  name: Web firewall protection removed
+  severity: high
+  description: "{actor} ran {action}, removing web application firewall protection."
+  events: [DeleteWebACL, DisassociateWebACL, DeleteRuleGroup]
+  when:
+    path: eventSource
+    op: regex
+    value: "^waf"
+  tags: [waf]
+  attack: [T1685]
+  tactics: [defense-impairment]
