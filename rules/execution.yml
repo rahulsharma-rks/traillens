@@ -3,6 +3,7 @@
   name: Shell command sent to servers
   severity: medium
   description: "{actor} used {action} to run a shell script on {resource}. Confirm this was expected."
+  why: "It runs code on servers without SSH, an open port or a login on the machine, so it is as useful to an attacker as to your operations team."
   events: [SendCommand]
   source: ssm.amazonaws.com
   when:
@@ -17,6 +18,7 @@
   name: First shell session by this identity
   severity: low
   description: "{actor} opened a Session Manager shell on {resource}, the first time in the loaded data."
+  why: "A shell gives direct access to the server and its role. Most people who need one use it regularly, so a first time is worth a glance."
   events: [StartSession]
   source: ssm.amazonaws.com
   correlate: { type: first_use, min_days: 3 }
@@ -28,6 +30,7 @@
   name: Lambda code changed outside a pipeline
   severity: low
   description: "{actor} replaced the code of Lambda function {resource}. Deployments made through roles are not flagged."
+  why: "New code runs with the function's permissions the next time it is called. A change made by hand also skips review."
   events: [UpdateFunctionCode20150331v2]
   source: lambda.amazonaws.com
   when:
@@ -40,6 +43,7 @@
   name: Lambda function URL without authentication
   severity: high
   description: "{actor} gave Lambda function {resource} a public URL with no authentication."
+  why: "Anyone who finds the address can run the function. That can be intended for a webhook, but the code then has to check callers itself."
   events: [CreateFunctionUrlConfig, UpdateFunctionUrlConfig]
   source: lambda.amazonaws.com
   when:
@@ -52,6 +56,7 @@
   name: Server startup script changed
   severity: high
   description: "{actor} changed the user data of instance {resource}. A script placed there can run with the server's permissions."
+  why: "User data can run as root when the server starts, so a changed script is a way to take over the machine and stay on it."
   events: [ModifyInstanceAttribute]
   source: ec2.amazonaws.com
   when:

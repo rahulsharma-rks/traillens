@@ -10,3 +10,11 @@ test("SECURITY.md gives real ways to report, not 'the maintainer listed there'",
   assert.match(s, /rksharma\.3195@gmail\.com/);
   assert.ok(!/listed there/.test(s));
 });
+
+test("the README gives the real number of rules", () => {
+  const { builtinRules } = require("../testlib/helpers");
+  const s = fs.readFileSync(path.join(ROOT, "README.md"), "utf8");
+  const n = String(builtinRules().length);
+  assert.equal(/(\d+) rules ship in/.exec(s)[1], n);
+  assert.equal(/\| Built-in rules \| \d+ \| (\d+)/.exec(s)[1], n);
+});

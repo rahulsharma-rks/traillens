@@ -118,3 +118,12 @@ test("complex example rules fire only where intended", () => {
     "MY-103:PutBucketPolicy",
   ]);
 });
+
+test("every built-in rule says why it matters, and belongs to a group", () => {
+  const { builtinRules } = require("../testlib/helpers");
+  for (const r of builtinRules()) {
+    assert.ok(r.why && r.why.length > 30, `${r.id} needs a 'why'`);
+    assert.doesNotMatch(r.why, /[{}<>]/, r.id);
+    assert.ok(r.category, r.id);
+  }
+});

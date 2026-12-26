@@ -3,6 +3,7 @@
   name: CloudTrail logging stopped or trail deleted
   severity: critical
   description: "{actor} ran {action} on trail {resource}. Audit logging may no longer be complete."
+  why: "With logging off, later changes leave no record here. Attackers often do this early to hide what comes next."
   events: [StopLogging, DeleteTrail]
   source: cloudtrail.amazonaws.com
   tags: [logging]
@@ -13,6 +14,7 @@
   name: AWS Config recorder stopped or deleted
   severity: high
   description: "{actor} ran {action}, so configuration changes may no longer be recorded."
+  why: "Config keeps the history of how resources were set up. Without it you lose the before and after when investigating a change."
   events: [StopConfigurationRecorder, DeleteConfigurationRecorder]
   source: config.amazonaws.com
   tags: [logging]
@@ -23,6 +25,7 @@
   name: GuardDuty detector deleted
   severity: high
   description: "{actor} deleted GuardDuty detector {resource}, turning off threat detection."
+  why: "GuardDuty watches for known signs of compromise. Deleting the detector also deletes its existing findings."
   events: [DeleteDetector]
   source: guardduty.amazonaws.com
   tags: [detection]
@@ -33,6 +36,7 @@
   name: KMS key disabled or scheduled for deletion
   severity: high
   description: "{actor} ran {action} on KMS key {resource}. Data encrypted with it may become unreadable."
+  why: "If the key goes, everything encrypted with it goes too, including backups. Scheduled deletion can still be cancelled during the waiting period."
   events: [ScheduleKeyDeletion, DisableKey]
   source: kms.amazonaws.com
   tags: [kms, destruction]
@@ -43,6 +47,7 @@
   name: VPC flow logs deleted
   severity: high
   description: "{actor} deleted VPC flow logs, so network traffic may no longer be recorded."
+  why: "Flow logs show which addresses your servers talked to. Without them it is hard to tell whether data left the network."
   events: [DeleteFlowLogs]
   source: ec2.amazonaws.com
   tags: [logging]
@@ -53,6 +58,7 @@
   name: CloudWatch log group deleted
   severity: medium
   description: "{actor} deleted log group {resource} and everything stored in it."
+  why: "Log groups often hold the application and audit logs an investigation needs, and a deleted one cannot be recovered."
   events: [DeleteLogGroup]
   source: logs.amazonaws.com
   tags: [logging]
@@ -63,6 +69,7 @@
   name: CloudTrail coverage reduced
   severity: medium
   description: "{actor} ran {action} on trail {resource} with settings that record less, or send the logs to another bucket. Check that it still covers what you rely on."
+  why: "A trail that looks healthy but skips regions or event types leaves gaps you only discover when you need the missing part."
   events: [UpdateTrail, PutEventSelectors]
   source: cloudtrail.amazonaws.com
   # Trails are updated for many harmless reasons, so only settings that weaken them count.
@@ -99,6 +106,7 @@
   name: GuardDuty detector suspended
   severity: high
   description: "{actor} suspended GuardDuty detector {resource}, pausing threat detection."
+  why: "A suspended detector finds nothing new, while the service still looks as if it is set up."
   events: [UpdateDetector]
   source: guardduty.amazonaws.com
   when:
@@ -113,6 +121,7 @@
   name: Security Hub disabled
   severity: high
   description: "{actor} disabled Security Hub in {region}, so its findings and checks stop."
+  why: "Findings from several services stop being collected in one place, so problems are easier to miss."
   events: [DisableSecurityHub]
   source: securityhub.amazonaws.com
   tags: [detection]
@@ -123,6 +132,7 @@
   name: Account left the organization
   severity: high
   description: "{actor} removed this account from its AWS organization, so organization-wide guardrails no longer apply."
+  why: "Outside the organization, its service control policies and central logging no longer apply to this account."
   events: [LeaveOrganization]
   source: organizations.amazonaws.com
   tags: [organization]
@@ -133,6 +143,7 @@
   name: EventBridge rule disabled
   severity: medium
   description: "{actor} disabled EventBridge rule {resource}. Alerts or automation that depend on it will stop."
+  why: "Security alerts are often delivered through these rules. The detector stays on, but nobody hears it."
   events: [DisableRule]
   source: events.amazonaws.com
   tags: [detection]
@@ -143,6 +154,7 @@
   name: CloudWatch alarms removed or muted
   severity: medium
   description: "{actor} ran {action}, so some alarms will no longer notify anyone."
+  why: "An alarm that notifies nobody is the same as no alarm. Quieting them also hides the effects of other changes."
   events: [DeleteAlarms, DisableAlarmActions]
   source: monitoring.amazonaws.com
   tags: [detection]
@@ -153,6 +165,7 @@
   name: Notification subscription removed
   severity: low
   description: "{actor} removed an SNS subscription. Check that alerts still reach someone."
+  why: "If this was the address your alerts went to, the next one will not arrive."
   events: [Unsubscribe]
   source: sns.amazonaws.com
   tags: [detection]
@@ -161,6 +174,7 @@
   name: Organization guardrail removed
   severity: high
   description: "{actor} ran {action}, which can remove limits that organization policies place on accounts."
+  why: "These policies limit even administrators. Once one is gone, actions you believed were impossible may be allowed."
   events: [DetachPolicy, DeletePolicy, DisablePolicyType]
   source: organizations.amazonaws.com
   tags: [organization]
@@ -169,6 +183,7 @@
   name: Web firewall protection removed
   severity: high
   description: "{actor} ran {action}, removing web application firewall protection."
+  why: "Requests the firewall was stopping, such as injection attempts and floods, now reach the application."
   events: [DeleteWebACL, DisassociateWebACL, DeleteRuleGroup]
   when:
     path: eventSource

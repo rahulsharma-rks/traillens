@@ -134,6 +134,7 @@
         time: ev.time,
         actor: ev.actor,
         actor_type: ev.actor_type,
+        access_key: ev.access_key,
         action: ev.action,
         source: ev.source,
         region: ev.region,

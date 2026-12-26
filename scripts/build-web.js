@@ -8,6 +8,25 @@ const TL = require("../web/engine.js");
 
 const ROOT = path.join(__dirname, "..");
 
+// How the Rules screen groups the built-in rules. A new file gets its own name as a heading until it is added here.
+const CATEGORIES = {
+  "abuse.yml": "AI and email abuse",
+  "compute.yml": "Unusual compute",
+  "data-sharing.yml": "Sharing and exposure",
+  "defense-impairment.yml": "Logging, alerts and guardrails",
+  "destruction.yml": "Deletion and data loss",
+  "execution.yml": "Servers and functions",
+  "iam.yml": "Identity and access",
+  "network.yml": "Network and public access",
+  "s3.yml": "S3 buckets",
+  "sequences.yml": "Suspicious patterns",
+};
+
+function categoryOf(file) {
+  const words = file.replace(/\.ya?ml$/, "").replace(/-/g, " ");
+  return CATEGORIES[file] || words[0].toUpperCase() + words.slice(1);
+}
+
 function loadRules(dir) {
   const rules = [];
   for (const name of fs.readdirSync(dir).sort()) {
@@ -23,7 +42,7 @@ function loadRules(dir) {
       const errs = TL.validateRule(item, true);
       if (errs.length)
         throw new Error(`${file}: ${item && item.id ? item.id + ": " : ""}${errs.join("; ")}`);
-      rules.push(TL.normalizeRule(item));
+      rules.push({ ...TL.normalizeRule(item), category: categoryOf(name) });
     }
   }
   const ids = rules.map((r) => r.id);

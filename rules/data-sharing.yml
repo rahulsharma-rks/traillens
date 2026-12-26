@@ -3,6 +3,7 @@
   name: AMI made public
   severity: high
   description: "{actor} shared AMI {resource} with all AWS accounts."
+  why: "Images often contain code, configuration and forgotten credentials, and anyone can now launch a copy."
   events: [ModifyImageAttribute]
   source: ec2.amazonaws.com
   when:
@@ -17,6 +18,7 @@
   name: RDS snapshot made public
   severity: high
   description: "{actor} shared database snapshot {resource} with all AWS accounts."
+  why: "Anyone with an AWS account can restore the snapshot and read the whole database."
   events: [ModifyDBSnapshotAttribute, ModifyDBClusterSnapshotAttribute]
   source: rds.amazonaws.com
   when:
@@ -31,6 +33,7 @@
   name: Lambda function can be invoked by anyone
   severity: high
   description: "{actor} allowed any principal to invoke Lambda function {resource}. Unless a condition limits it, the function is public."
+  why: "Strangers can run your code with the function's permissions, and you pay for every call."
   events: [AddPermission20150331v2]
   source: lambda.amazonaws.com
   when:
@@ -44,6 +47,7 @@
   name: Data shared with another account
   severity: high
   description: "{actor} gave AWS account {accounts} access to {resource}. If you know this account, add it to the accounts you trust."
+  why: "The other account can copy the data, and you cannot control or see what happens to it there."
   events:
     [
       ModifySnapshotAttribute,
@@ -70,6 +74,7 @@
   name: Role opened to another account
   severity: high
   description: "{actor} allowed AWS account {accounts} to assume role {resource}. If you know this account, add it to the accounts you trust."
+  why: "Anyone that account allows can now act inside yours. It is normal for vendors, and also a quiet way to keep access."
   events: [CreateRole, UpdateAssumeRolePolicy]
   source: iam.amazonaws.com
   when:

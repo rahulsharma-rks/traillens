@@ -104,35 +104,45 @@ ui("flagged rows show the explanation sentence inline", async (pg) => {
   );
 });
 
-ui("summary stat cards and activity strip render", async (pg) => {
+ui("summary line and activity strip render", async (pg) => {
   await loadSample(pg);
   const stats = await text(pg, "#stats");
-  assert.match(stats, /28\s+Events analysed/);
+  assert.match(stats, /28 events analysed/);
   assert.match(stats, /18 \(64%\)/);
-  assert.match(stats, /5\s+Distinct actors/);
+  assert.match(stats, /5 actors/);
   assert.ok(await pg.isVisible("#activity-card"));
   assert.ok((await count(pg, "#activity rect")) >= 5);
   assert.match(await pg.getAttribute("#activity", "aria-label"), /Busiest around 2026-11-04/);
+  // one named lane per severity, and times along the bottom
+  assert.deepEqual(await pg.locator("#lanes span").allInnerTexts(), [
+    "Critical",
+    "High",
+    "Medium",
+    "Low",
+    "Not flagged",
+  ]);
+  assert.ok((await count(pg, "#axis span")) >= 3);
+  assert.match(await text(pg, "#axis"), /4 Nov/);
 });
 
 ui("theme switch changes colours, persists, and tab labels stay readable", async (pg) => {
   const bg = () => ev(pg, "getComputedStyle(document.body).backgroundColor");
-  await pg.click("[data-theme-set=dark]");
+  await pg.selectOption("#theme", "dark");
   const dark = await bg();
-  await pg.click("[data-theme-set=light]");
+  await pg.selectOption("#theme", "light");
   const light = await bg();
   assert.notEqual(dark, light);
-  assert.equal(light, "rgb(243, 245, 251)");
-  await pg.click("[data-theme-set=dark]");
+  assert.equal(light, "rgb(246, 248, 251)");
+  await pg.selectOption("#theme", "dark");
   await pg.reload();
   assert.equal(await ev(pg, "document.documentElement.dataset.theme"), "dark");
-  assert.equal(await pg.getAttribute("[data-theme-set=dark]", "aria-pressed"), "true");
+  assert.equal(await pg.inputValue("#theme"), "dark");
   const [fg, back] = await ev(
     pg,
     "(() => { const b = document.querySelector('#tabs button[aria-selected=false]'); return [getComputedStyle(b).color, getComputedStyle(document.body).backgroundColor]; })()",
   );
   assert.notEqual(fg, back);
-  await pg.click("[data-theme-set=system]");
+  await pg.selectOption("#theme", "system");
   assert.equal(await ev(pg, "document.documentElement.hasAttribute('data-theme')"), false);
 });
 
@@ -140,7 +150,7 @@ test("system theme follows the OS setting", { skip }, async () => {
   const ctx = await browser.newContext({ colorScheme: "dark" });
   const pg = await ctx.newPage();
   await pg.goto(URL);
-  assert.equal(await ev(pg, "getComputedStyle(document.body).backgroundColor"), "rgb(10, 15, 30)");
+  assert.equal(await ev(pg, "getComputedStyle(document.body).backgroundColor"), "rgb(19, 24, 32)");
   await ctx.close();
 });
 
@@ -226,13 +236,33 @@ test("mobile layout uses cards with no horizontal scroll", { skip }, async () =>
     await ev(pg, "getComputedStyle(document.querySelector('#tl thead')).display"),
     "none",
   );
+  assert.equal(await pg.isVisible("#sortsel"), false);
+  await pg.click("#filters-btn");
   assert.ok(await pg.isVisible("#sortsel"));
+  // the header stays small: the tabs scroll sideways instead of wrapping
+  assert.ok((await ev(pg, "document.querySelector('header').offsetHeight")) <= 100);
+  // the two-column pages become one column
+  await pg.locator("#tl td.actor button").first().click();
+  const columns = (sel) =>
+    ev(
+      pg,
+      `getComputedStyle(document.querySelector("${sel}")).gridTemplateColumns.split(" ").length`,
+    );
+  assert.equal(await columns(".actor-grid"), 1);
+  await pg.click("#tab-btn-export");
+  assert.equal(await columns(".export"), 1);
   await ctx.close();
 });
 
 ui("pivots, severity cards and the empty state", async (pg) => {
   await loadSample(pg);
-  await pg.locator("#tl tbody button.pivot", { hasText: "root" }).first().click();
+  await pg.locator("#tl tbody button.pivot", { hasText: "192.0.2.99" }).first().click();
+  assert.equal(await count(pg, "#active-filters .afilter"), 1);
+  await pg.click("#active-filters .x");
+  // a name opens that identity's page, and the page can hand its events back to the Timeline
+  await pg.locator("#tl tbody td.actor button", { hasText: "root" }).first().click();
+  assert.equal(await text(pg, "#actor-body h2"), "root");
+  await pg.getByRole("button", { name: /on the Timeline/ }).click();
   assert.equal(await count(pg, "#active-filters .afilter"), 1);
   assert.deepEqual([...new Set(await pg.locator("#tl tbody td.actor").allInnerTexts())], ["root"]);
   await pg.click("#active-filters .x");
@@ -290,15 +320,21 @@ ui("import: errors are loud, second import dedupes, gzip works, clear resets", a
   fs.writeFileSync(gz, zlib.gzipSync(fs.readFileSync(SAMPLE_PATH)));
   await pg.setInputFiles("#file", gz);
   await pg.waitForSelector("#tl tbody tr");
-  assert.match(await text(pg, "#stats"), /28\s+Events analysed/);
+  assert.match(await text(pg, "#stats"), /28 events analysed/);
 });
 
 ui("export: preview updates and download works", async (pg) => {
   await loadSample(pg);
   await pg.click("#tab-btn-export");
+  const doc = await text(pg, "#preview-doc");
+  assert.match(doc, /Likely account takeover by root/);
+  assert.match(doc, /What to do/);
+  assert.doesNotMatch(doc, /192\.0\.2\.99|aws iam/); // redacted unless asked otherwise
+  await pg.uncheck("#exp-redact");
+  await eventually(async () => assert.match(await text(pg, "#preview-doc"), /start-logging/));
+  await pg.check("input[name=fmt][value=md]");
   assert.match(await text(pg, "#preview"), /# TrailLens report/);
   await pg.check("input[name=fmt][value=html]");
-  assert.match(await text(pg, "#preview"), /<!DOCTYPE html>/);
   const [dl] = await Promise.all([pg.waitForEvent("download"), pg.click("#download")]);
   assert.equal(dl.suggestedFilename(), "traillens-report.html");
 });
@@ -319,54 +355,226 @@ ui("log content is never executed", async (pg) => {
 // ---------- rules ----------
 const ruleIds = (pg) => pg.locator("#rulelist li.rule code").allInnerTexts();
 
-ui("rules are paginated 5 or 10 per page and the choice is remembered", async (pg) => {
+ui("rules are grouped, and groups open one by one or all together", async (pg) => {
   await loadSample(pg);
   await pg.click("#tab-btn-rules");
-  assert.equal(await count(pg, "#rulelist li.rule"), 5);
-  assert.match(await text(pg, "#pager-top"), /Page 1 of 13 \(63 rules\)/);
-  assert.equal(await pg.isDisabled("#pager-top [data-act=prev]"), true);
-  const first = await ruleIds(pg);
-  await pg.click("#pager-bottom [data-act=next]");
-  assert.match(await text(pg, "#pager-top"), /Page 2 of 13/);
-  assert.notDeepEqual(await ruleIds(pg), first);
-  await pg.selectOption("#pager-top select", "10");
-  assert.equal(await count(pg, "#rulelist li.rule"), 10);
-  assert.match(await text(pg, "#pager-top"), /Page 1 of 7/);
-  for (let i = 0; i < 6; i++) await pg.click("#pager-top [data-act=next]");
-  assert.equal(await count(pg, "#rulelist li.rule"), 3);
-  assert.equal(await pg.isDisabled("#pager-bottom [data-act=next]"), true);
-  await pg.reload();
-  await pg.click("#tab-btn-rules");
-  assert.equal(await count(pg, "#rulelist li.rule"), 10);
+  assert.equal(await text(pg, "#rules-count"), "63 rules");
+  assert.equal(await count(pg, "#rulelist li.rule"), 63);
+  assert.equal(await count(pg, "#rulelist li.rule:visible"), 0);
+  await pg.locator("#rulelist summary", { hasText: "S3 buckets" }).click();
+  assert.equal(await count(pg, "#rulelist li.rule:visible"), 4);
+  await pg.click("#expand-all");
+  assert.equal(await count(pg, "#rulelist li.rule:visible"), 63);
+  assert.equal(await text(pg, "#expand-all"), "Close all groups");
+  await pg.click("#expand-all");
+  assert.equal(await count(pg, "#rulelist li.rule:visible"), 0);
 });
 
-ui("toggling a rule keeps the page and persists across reloads", async (pg) => {
+ui("rules can be searched and filtered by severity", async (pg) => {
+  await pg.click("#tab-btn-rules");
+  await pg.fill("#find-rule", "stoplogging");
+  assert.deepEqual(await ruleIds(pg), ["TL-012", "TL-032"]);
+  await pg.selectOption("#find-sev", "critical");
+  assert.deepEqual(await ruleIds(pg), ["TL-012"]);
+  assert.equal(await text(pg, "#rules-count"), "1 of 63 rules");
+  await pg.fill("#find-rule", "zzzz");
+  assert.match(await text(pg, "#rulelist"), /No rule matches/);
+  await pg.fill("#find-rule", "");
+  await pg.selectOption("#find-sev", "");
+  assert.equal(await count(pg, "#rulelist li.rule:visible"), 0); // back to how the groups were
+});
+
+ui("toggling a rule keeps its group open and persists across reloads", async (pg) => {
   await loadSample(pg);
   await pg.click("#tab-btn-rules");
-  await pg.click("#pager-top [data-act=next]");
-  const target = (await ruleIds(pg))[0];
-  await pg.uncheck(`#rule-${target}`);
-  assert.match(await text(pg, "#pager-top"), /Page 2 of 13/);
-  assert.equal((await ruleIds(pg))[0], target);
+  await pg.locator("#rulelist summary", { hasText: "S3 buckets" }).click();
+  await pg.uncheck("#rule-TL-016");
+  assert.ok(await pg.isVisible("#rule-TL-016"));
+  assert.equal(await ev(pg, "document.activeElement.id"), "rule-TL-016");
   await pg.reload();
   await pg.click("#sample");
   await pg.click("#tab-btn-rules");
-  await pg.click("#pager-top [data-act=next]");
-  assert.equal(await pg.isChecked(`#rule-${target}`), false);
+  assert.equal(await pg.isChecked("#rule-TL-016"), false);
 });
 
-ui("rules show what they check and link to matching events", async (pg) => {
+ui("rules say why they matter, what they check, and link to matching events", async (pg) => {
   await loadSample(pg);
   await pg.click("#tab-btn-rules");
-  assert.match(await text(pg, "#rulelist li.rule >> nth=0"), /Why it matters/);
-  await pg.selectOption("#pager-top select", "10");
-  await pg.click("#pager-top [data-act=next]");
-  await pg
-    .locator("#rulelist li", { hasText: "TL-012" })
-    .getByRole("button", { name: "Show matching events" })
-    .click();
+  await pg.fill("#find-rule", "TL-012");
+  const li = pg.locator("#rulelist li.rule").first();
+  assert.match(await li.innerText(), /later changes leave no record/);
+  assert.doesNotMatch(await text(pg, "#rulelist"), /<actor>|\{actor\}/);
+  await li.locator("summary").click();
+  assert.match(await li.innerText(), /On the Timeline:.*actor/);
+  await li.getByRole("button", { name: "Show 1 match" }).click();
   assert.equal(await count(pg, "#active-filters .afilter"), 1);
   assert.equal(await count(pg, "#tl tbody tr"), 1);
+});
+
+ui("takeover banner: names who, when and how many steps, and shows only those", async (pg) => {
+  await loadSample(pg);
+  const box = await text(pg, "#alarm");
+  assert.match(box, /Likely account takeover by root/);
+  assert.match(box, /4 Nov 2026, 02:14 to 02:20 UTC, 4 steps from 192\.0\.2\.99/);
+  await pg.click("#alarm .show");
+  assert.equal(await count(pg, "#tl tbody tr"), 4);
+  assert.equal(await text(pg, "#alarm .show"), "Show all events");
+  await pg.click("#alarm .show");
+  assert.equal(await count(pg, "#tl tbody tr"), 18);
+  // no banner when the rule is off
+  await pg.click("#tab-btn-rules");
+  await pg.fill("#find-rule", "TL-036");
+  await pg.uncheck("#rule-TL-036");
+  await pg.click("#tab-btn-timeline");
+  assert.equal(await pg.isVisible("#alarm"), false);
+});
+
+ui("several takeovers share one panel, with a row and a button each", async (pg) => {
+  await pg.setInputFiles("#file", path.join(ROOT, "samples", "synthetic-large.zip"));
+  await pg.waitForSelector("#tl tbody tr", { timeout: 60000 });
+  assert.equal(await text(pg, "#alarm .count"), "2 likely account takeovers");
+  assert.equal(await count(pg, "#alarm .alarm"), 2);
+  assert.match(await text(pg, "#alarm .alarm >> nth=1"), /asha\.devops\s*18 Dec 2026/);
+  // the first path is open, the second opens on request; a long one is cut to its key steps
+  assert.equal(await count(pg, "#alarm .path:visible"), 1);
+  await pg.locator("#alarm .toggle").nth(1).click();
+  assert.equal(await count(pg, "#alarm .path:visible"), 2);
+  assert.ok((await pg.locator("#alarm .path").nth(1).locator(".node").count()) <= 6);
+  assert.match(
+    await pg.locator("#alarm .path").nth(1).innerText(),
+    /Read a secret[\s\S]*not drawn/,
+  );
+  await pg.locator("#alarm .show").nth(1).click();
+  assert.equal(await count(pg, "#tl tbody tr"), 13);
+});
+
+ui("attack path: names each step, the time between them, and opens the event", async (pg) => {
+  await loadSample(pg);
+  assert.deepEqual(await pg.locator("#alarm .path strong").allInnerTexts(), [
+    "Signed in without MFA",
+    "Removed MFA",
+    "Stopped logging",
+    "Added admin policy",
+  ]);
+  assert.deepEqual(await pg.locator("#alarm .path .gap").allInnerTexts(), [
+    "+2m 22s",
+    "+2m 19s",
+    "+1m 22s",
+  ]);
+  await pg.locator("#alarm .node", { hasText: "Stopped logging" }).click();
+  assert.equal(await text(pg, "#d-title"), "StopLogging");
+  assert.equal(await count(pg, "#tl tbody tr"), 4);
+});
+
+ui("import screen: a real example first, a summary once something is loaded", async (pg) => {
+  await pg.locator("#example .path").waitFor();
+  assert.match(await text(pg, "#example"), /Likely account takeover by root/);
+  assert.equal(await count(pg, "#example .example-rows li"), 3);
+  await loadSample(pg);
+  await pg.click("#tab-btn-import");
+  assert.equal(await pg.isVisible("#example"), false);
+  assert.equal(await text(pg, "#loaded-title"), "28 events loaded");
+  await pg.click("#view-flagged");
+  assert.equal(await count(pg, "#tl tbody tr"), 18);
+  await pg.click("#tab-btn-import");
+  await pg.click("#clear");
+  assert.ok(await pg.isVisible("#example"));
+});
+
+ui("keyboard: / searches, J and K move, and the shortcuts can be turned off", async (pg) => {
+  const row = () => ev(pg, "document.activeElement.closest('tr')?.dataset.i");
+  await loadSample(pg);
+  await pg.keyboard.press("j");
+  assert.equal(await row(), "0");
+  await pg.keyboard.press("j");
+  await pg.keyboard.press("j");
+  await pg.keyboard.press("k");
+  assert.equal(await row(), "1");
+  await pg.keyboard.press("Enter");
+  assert.match(await text(pg, "#d-title"), /AuthorizeSecurityGroupIngress/);
+  await pg.keyboard.press("j"); // also steps through the open panel
+  assert.equal(await text(pg, "#d-title"), "CreateUser");
+  await pg.keyboard.press("Escape");
+  await pg.keyboard.press("/");
+  await pg.keyboard.type("jk/");
+  assert.equal(await pg.inputValue("#q"), "jk/"); // typing is typing
+  await pg.fill("#q", "");
+  await pg.click("#keys-toggle");
+  await pg.reload();
+  await loadSample(pg);
+  await pg.keyboard.press("j");
+  assert.equal(await row(), undefined);
+});
+
+ui("what to do: a checklist with commands to copy, worked out from the records", async (pg) => {
+  await loadSample(pg);
+  await pg.click(".todo summary");
+  await pg.waitForSelector(".todo ol");
+  const all = (await pg.locator(".todo code").allInnerTexts()).join("\n");
+  assert.match(all, /aws cloudtrail start-logging --name org-trail --region us-east-1/);
+  assert.match(all, /aws iam delete-user-policy --user-name contractor\.lee/);
+  await pg.locator(".todo input").first().check();
+  await pg.fill("#q", "root"); // redrawing keeps it open and ticked
+  assert.ok(await pg.locator(".todo input").first().isChecked());
+});
+
+ui("detail panel leads with the sentence, the reason and the next step", async (pg) => {
+  await loadSample(pg);
+  await pg.locator("#tl button.open", { hasText: "AdministratorAccess" }).click();
+  await pg.waitForSelector("#d-todo .cmd");
+  const body = await text(pg, "#d-body");
+  const at = (t) => body.indexOf(t);
+  assert.ok(at("granting full account control") < at("can now do anything in the account"));
+  assert.ok(at("can now do anything") < at("detach-user-policy"));
+  assert.ok(at("detach-user-policy") < at("All fields"));
+  assert.equal(await pg.isVisible("#d-body dl"), false);
+});
+
+ui("identity page: networks, keys, and what they made", async (pg) => {
+  await pg.setInputFiles("#file", path.join(ROOT, "samples", "synthetic-large.zip"));
+  await pg.waitForSelector("#tl tbody tr", { timeout: 60000 });
+  await pg.locator("#tl td.actor button", { hasText: "asha.devops" }).first().click();
+  const page = await text(pg, "#actor-body");
+  assert.match(page, /IAM user\. 3,031 events, 20 flagged/);
+  assert.match(page, /192\.0\.2\.99\s*new for them/);
+  assert.match(page, /AKIA\w+EXAMPLE\s+Long-lived/);
+  assert.match(page, /User svc-backup-2/);
+  await pg.click("#actor-back");
+  assert.ok(await pg.isVisible("#tl"));
+  await pg.fill("#q", "AKIA00000000XEXAMPLE"); // a key can be traced from the search box
+  await eventually(async () => assert.ok((await count(pg, "#tl tbody tr")) >= 20));
+});
+
+ui(
+  "chart: follows the filters, and dragging or typing a time range filters the table",
+  async (pg) => {
+    await loadSample(pg);
+    const marks = await count(pg, "#activity .mark");
+    await pg.fill("#q", "ravi");
+    assert.ok((await count(pg, "#activity .mark")) < marks);
+    await pg.fill("#q", "");
+    const box = await pg.locator("#activity").boundingBox();
+    await pg.mouse.move(box.x + box.width * 0.65, box.y + 20);
+    await pg.mouse.down();
+    await pg.mouse.move(box.x + box.width * 0.75, box.y + 20, { steps: 4 });
+    await pg.mouse.up();
+    const some = await count(pg, "#tl tbody tr");
+    assert.ok(some > 0 && some < 18, String(some));
+    assert.match(await text(pg, "#active-filters"), /Time: 4 Nov 2026/);
+    await pg.click("#active-filters .x");
+    assert.equal(await count(pg, "#tl tbody tr"), 18);
+    await pg.click("#time-btn");
+    await pg.fill("#time-from", "2026-11-04T02:14:00");
+    await pg.fill("#time-to", "2026-11-04T02:20:12");
+    await pg.keyboard.press("Enter");
+    assert.equal(await count(pg, "#tl tbody tr"), 4);
+  },
+);
+
+ui("'Not flagged' works while only risky events are shown", async (pg) => {
+  await loadSample(pg);
+  await pg.click("#chips button[data-sev=none]");
+  assert.equal(await count(pg, "#tl tbody tr"), 10);
 });
 
 async function fillRule(
@@ -401,7 +609,7 @@ ui("rule builder: preview, save, persist, active in timeline, delete", async (pg
   await pg.click("#rf-save");
   assert.match(await text(pg, "#rf-msg"), /Saved as CUSTOM-001/);
   assert.equal(await pg.locator("#rulelist li.rule", { hasText: "CUSTOM-001" }).count(), 1);
-  assert.equal(await count(pg, "#rulelist .tag-custom"), 1);
+  assert.match(await text(pg, "#rulelist details.group >> nth=0"), /Your own rules\s*1 rule/);
   await pg.reload();
   await pg.click("#sample");
   await pg.click("#tab-btn-rules");
@@ -432,6 +640,8 @@ ui("rule builder: conditions, type errors and templates", async (pg) => {
   await pg.click("#rf-preview");
   assert.match(await text(pg, "#rf-msg"), /not a number/);
   await pg.click("#rf-reset");
+  await pg.fill("#find-rule", "TL-001");
+  await pg.locator("#rulelist li.rule summary").click();
   await pg
     .locator("#rulelist li.rule", { hasText: "TL-001" })
     .getByRole("button", { name: "Use as template" })
@@ -496,11 +706,12 @@ ui("Why TrailLens page is reachable by keyboard and its buttons work", async (pg
   assert.equal(await pg.getAttribute("#tab-btn-why", "aria-selected"), "true");
   const body = await text(pg, "#tab-why");
   assert.match(body, /Your data stays in the tab/);
+  assert.match(body, /Why not a script, Athena or GuardDuty\?/);
   assert.match(body, /When it is not the right tool/);
   assert.equal(await pg.getAttribute("#tab-why a.btnlink", "href"), "contact.html");
   await pg.click("#why-sample");
   await pg.waitForSelector("#tl tbody tr");
-  assert.match(await text(pg, "#stats"), /28\s+Events analysed/);
+  assert.match(await text(pg, "#stats"), /28 events analysed/);
 });
 
 // ---------- direct contact form (Netlify Forms style) ----------
@@ -745,6 +956,17 @@ test("every page has a favicon and the policy allows it", { skip }, async () => 
         ls.map((l) => l.href.slice(0, 22)),
       );
       assert.ok(icons.length >= 1, `${page} has an icon link`);
+      for (const [scheme, line, dot] of [
+        ["light", "rgb(255, 255, 255)", "rgb(240, 160, 143)"],
+        ["dark", "rgb(18, 32, 46)", "rgb(168, 58, 46)"],
+      ]) {
+        await pg.emulateMedia({ colorScheme: scheme });
+        const drawn = await pg.$eval("header svg.logo", (el) => [
+          getComputedStyle(el.querySelector(".logo-line")).stroke,
+          getComputedStyle(el.querySelector(".logo-dot")).fill,
+        ]);
+        assert.deepEqual(drawn, [line, dot], `${page} draws the logo in ${scheme}`);
+      }
       assert.ok(
         icons.every((h) => h.startsWith("data:")),
         `${page} icons are inline data: URIs, so the img-src policy stays strict`,
@@ -951,7 +1173,7 @@ ui(
       write("stored.zip", zip({ "s.json": one(3) }, { store: true })),
     );
     await pg.waitForSelector("#tl tbody tr");
-    assert.match(await text(pg, "#stats"), /4\s+Events analysed/);
+    assert.match(await text(pg, "#stats"), /4 events analysed/);
     await pg.click("#tab-btn-import");
     await pg.setInputFiles("#file", write("fake.zip", "not a zip"));
     await pg.locator("#import-status.error", { hasText: "not a readable zip" }).waitFor();
@@ -966,7 +1188,7 @@ ui("choosing a folder loads every log in it as one entry", async (pg) => {
   fs.writeFileSync(path.join(d, "notes.md"), "x");
   await pg.setInputFiles("#folder", d);
   await pg.waitForSelector("#tl tbody tr");
-  assert.match(await text(pg, "#stats"), /28\s+Events analysed/);
+  assert.match(await text(pg, "#stats"), /28 events analysed/);
   await pg.click("#tab-btn-import");
   assert.match(
     await text(pg, "#files"),
@@ -996,7 +1218,7 @@ ui(
     await pg
       .locator("#import-status.error", { hasText: "SLOW-1 took too long" })
       .waitFor({ state: "attached", timeout: 15000 });
-    assert.match(await text(pg, "#stats"), /28\s+Events analysed/);
+    assert.match(await text(pg, "#stats"), /28 events analysed/);
     await pg.click("#tab-btn-rules");
     assert.equal((await pg.isChecked("#rule-SLOW-1").catch(() => null)) || false, false);
     assert.deepEqual(await ev(pg, "JSON.parse(localStorage['traillens.disabled'])"), ["SLOW-1"]);
@@ -1012,7 +1234,7 @@ ui(
     await pg.locator("#rf-msg.error", { hasText: "took too long" }).waitFor({ timeout: 15000 });
     await pg.click("#tab-btn-timeline");
     await pg.waitForSelector("#tl tbody tr");
-    assert.match(await text(pg, "#stats"), /28\s+Events analysed/);
+    assert.match(await text(pg, "#stats"), /28 events analysed/);
   },
 );
 
@@ -1104,7 +1326,7 @@ ui("export: redacted download, current-view option, every format", async (pg) =>
 ui("raw JSON in the detail panel comes from the worker", async (pg) => {
   await loadSample(pg);
   await pg.locator("#tl tbody button.open").first().click();
-  await pg.click("#d-body summary");
+  await pg.click("#d-json summary");
   await pg.locator("#d-raw", { hasText: '"eventName": "ConsoleLogin"' }).waitFor();
 });
 
@@ -1113,7 +1335,7 @@ for (const theme of ["light", "dark"]) {
   ui(
     `accessibility: no axe violations on any screen (${theme})`,
     async (pg) => {
-      await pg.click(`[data-theme-set=${theme}]`);
+      await pg.selectOption("#theme", theme);
       await loadSample(pg);
       const check = async (where) => {
         await pg.waitForTimeout(250); // let colour transitions finish before contrast is measured
@@ -1133,10 +1355,17 @@ for (const theme of ["light", "dark"]) {
       await pg.locator("#tl tbody button.open").first().click();
       await check("detail panel");
       await pg.keyboard.press("Escape");
+      await pg.click(".todo summary");
+      await pg.waitForSelector(".todo ol");
+      await pg.click("#time-btn");
+      await check("checklist and time range");
+      await pg.locator("#tl td.actor button").first().click();
+      await check("identity page");
       await pg.click("#tab-btn-rules");
       for (const d of ["#addrule", "#quietbox", "#acctbox", "#netbox"])
         await pg.click(d + " > summary");
       await pg.click("#rf-addcond");
+      await pg.click("#expand-all");
       await check("rules");
       for (const t of ["import", "export", "why"]) {
         await pg.click("#tab-btn-" + t);
@@ -1160,6 +1389,7 @@ ui(
       if (t === "rules")
         for (const d of ["#addrule", "#quietbox", "#acctbox", "#netbox"])
           await pg.click(d + " > summary");
+      if (t === "rules") await pg.click("#expand-all");
       const w = await ev(pg, "document.documentElement.scrollWidth");
       assert.ok(w <= 320, `${t}: ${w}px`);
     }
@@ -1224,11 +1454,11 @@ ui("clearing data or deleting a rule while it is still running causes no errors"
     "document.getElementById('clear').click(); document.getElementById('sample').click();",
   );
   await pg.waitForSelector("#tl tbody tr");
-  await eventually(async () => assert.match(await text(pg, "#stats"), /28\s+Events analysed/));
+  await eventually(async () => assert.match(await text(pg, "#stats"), /28 events analysed/));
   await pg.click("#tab-btn-rules");
   await pg
     .locator("#rulelist li.rule", { hasText: "A-2" })
-    .filter({ hasText: "Matches in loaded data: 1" })
+    .filter({ hasText: "Show 1 match" })
     .waitFor();
 });
 
@@ -1256,7 +1486,7 @@ ui("a rule imported while a file is still loading is run on that file", async (p
   await pg.click("#tab-btn-rules");
   await pg
     .locator("#rulelist li.rule", { hasText: "B-1" })
-    .filter({ hasText: "Matches in loaded data: 2,000" })
+    .filter({ hasText: "Show 2,000 matches" })
     .waitFor({ timeout: 10000 });
 });
 
@@ -1326,7 +1556,7 @@ ui("stats: role sessions count once, and a tiny share is not shown as 0%", async
   );
   await pg.waitForSelector("#tl tbody tr");
   assert.match(await text(pg, "#stats"), /1 \(<1%\)/);
-  assert.match(await text(pg, "#stats"), /2\s+Distinct actors/);
+  assert.match(await text(pg, "#stats"), /2 actors/);
 });
 
 ui(
@@ -1350,8 +1580,8 @@ ui(
     assert.match(await text(pg, "#tl tbody"), /gave AWS account 123456789012 access to snap-1/);
     await pg.click("#tab-btn-export");
     await pg.check("#exp-redact");
-    assert.ok(!/123456789012/.test(await text(pg, "#preview")));
-    assert.match(await text(pg, "#preview"), /gave AWS account ACCOUNT-1 access/);
+    assert.ok(!/123456789012/.test(await text(pg, "#preview-doc")));
+    assert.match(await text(pg, "#preview-doc"), /gave AWS account ACCOUNT-1 access/);
     await pg.click("#tab-btn-timeline");
     await pg.locator("#tl tbody button.open", { hasText: "gave AWS account" }).click();
     await pg.click("#d-body button[data-trust]");

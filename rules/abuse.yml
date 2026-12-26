@@ -3,6 +3,7 @@
   name: First use of Bedrock models
   severity: medium
   description: "{actor} called a Bedrock model ({action}) for the first time in the loaded data. Stolen keys are often used this way."
+  why: "Model calls are billed by use, and stolen keys are sold for exactly this. The cost can grow quickly."
   events: [InvokeModel, InvokeModelWithResponseStream, Converse, ConverseStream]
   source: bedrock.amazonaws.com
   correlate: { type: first_use, min_days: 3 }
@@ -14,6 +15,7 @@
   name: Bedrock invocation logging deleted
   severity: high
   description: "{actor} deleted Bedrock invocation logging, so prompts and responses are no longer recorded."
+  why: "Without this log you cannot see what was sent to the models, or by whom, if usage suddenly jumps."
   events: [DeleteModelInvocationLoggingConfiguration]
   source: bedrock.amazonaws.com
   tags: [ai, logging]
@@ -24,6 +26,7 @@
   name: Email sending settings changed
   severity: medium
   description: "{actor} ran {action}, which changes what this account can send by email."
+  why: "A hijacked account can send spam or phishing from your domain, which can damage its reputation for a long time."
   events:
     [
       PutAccountDetails,

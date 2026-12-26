@@ -3,6 +3,7 @@
   name: Administrator policy attached
   severity: critical
   description: "{actor} attached the AdministratorAccess managed policy to {resource}, granting full account control."
+  why: "Whoever holds this identity can now do anything in the account, including creating more admins and removing the evidence."
   events: [AttachUserPolicy, AttachRolePolicy, AttachGroupPolicy]
   source: iam.amazonaws.com
   when:
@@ -17,6 +18,7 @@
   name: Inline policy allows all actions
   severity: high
   description: "{actor} wrote an inline policy on {resource} that allows every action, or every IAM action."
+  why: "It grants the same power as an administrator policy but is easier to miss, because inline policies do not appear in the list of managed ones."
   events: [PutUserPolicy, PutRolePolicy, PutGroupPolicy]
   source: iam.amazonaws.com
   when:
@@ -35,6 +37,7 @@
   name: Access key created
   severity: medium
   description: "{actor} created a long-lived access key for {resource}. Confirm this was expected."
+  why: "Access keys do not expire. One that leaks into a repository or a laptop backup keeps working until someone notices."
   events: [CreateAccessKey]
   source: iam.amazonaws.com
   tags: [iam, credentials]
@@ -45,6 +48,7 @@
   name: IAM user created
   severity: low
   description: "{actor} created the IAM user {resource}."
+  why: "Every extra user is one more set of credentials to protect. Attackers also create users so they can come back after the first key is revoked."
   events: [CreateUser]
   source: iam.amazonaws.com
   tags: [iam]
@@ -55,6 +59,7 @@
   name: MFA device removed
   severity: high
   description: "{actor} deactivated or deleted an MFA device ({resource}), weakening sign-in protection."
+  why: "Without MFA a stolen password is enough to sign in. Removing it is a common step before or after taking over a user."
   events: [DeactivateMFADevice, DeleteVirtualMFADevice]
   source: iam.amazonaws.com
   tags: [iam, mfa]
@@ -65,6 +70,7 @@
   name: Console sign-in without MFA
   severity: medium
   description: "{actor} signed in to the console from {source_ip} without MFA."
+  why: "A password alone protects this session. Passwords get reused, phished and leaked."
   events: [ConsoleLogin]
   # Federated and Identity Center sign-ins do MFA at the identity provider, so CloudTrail typically reports MFAUsed "No" for them.
   when:
@@ -84,6 +90,7 @@
   name: Root account used
   severity: high
   description: "The root account performed {action} from {source_ip}. Root should be reserved for rare break-glass tasks."
+  why: "Root has no limits and cannot be held back by IAM policies, so routine use puts the whole account one mistake or one stolen password away from being lost."
   when:
     all:
       - path: userIdentity.type
@@ -100,6 +107,7 @@
   name: Account password policy deleted
   severity: medium
   description: "{actor} deleted the account password policy."
+  why: "New passwords fall back to the weaker AWS default, and any expiry or reuse rules you had set stop applying."
   events: [DeleteAccountPasswordPolicy]
   source: iam.amazonaws.com
   tags: [iam]
@@ -108,6 +116,7 @@
   name: Role can be assumed by anyone
   severity: high
   description: "{actor} set a trust policy on role {resource} with a wildcard principal. Unless a condition limits it, any AWS account can assume the role."
+  why: "A role open to everyone can be picked up from any AWS account, with whatever permissions it carries."
   events: [CreateRole, UpdateAssumeRolePolicy]
   source: iam.amazonaws.com
   when:
@@ -126,6 +135,7 @@
   name: Console password set for another user
   severity: medium
   description: "{actor} set a console password for {resource} ({action}). Confirm this was expected."
+  why: "It gives someone a new way in as that user. Attackers use it to turn a stolen API key into console access."
   events: [CreateLoginProfile, UpdateLoginProfile]
   source: iam.amazonaws.com
   tags: [iam, credentials]
@@ -136,6 +146,7 @@
   name: Managed policy allows all actions
   severity: high
   description: "{actor} ran {action} on {resource} with a policy that allows every action, or every IAM action."
+  why: "Anyone this policy is attached to, now or later, becomes an administrator."
   events: [CreatePolicy, CreatePolicyVersion]
   source: iam.amazonaws.com
   when:
@@ -154,6 +165,7 @@
   name: Root access key created
   severity: critical
   description: "The root account created an access key for itself from {source_ip}. Root keys have unlimited rights; delete the key and find out who made it."
+  why: "This is the most powerful credential an account can have. It never expires, and IAM policies cannot limit it."
   events: [CreateAccessKey]
   source: iam.amazonaws.com
   when:
@@ -175,6 +187,7 @@
   name: Identity provider added or changed
   severity: high
   description: "{actor} ran {action}. Whoever controls that identity provider can sign in to this account."
+  why: "A trusted identity provider can let people in without any IAM user, and that access survives deleting stolen keys."
   events:
     [
       CreateSAMLProvider,
@@ -192,6 +205,7 @@
   name: Access key switched back on
   severity: medium
   description: "{actor} reactivated an access key for {resource}."
+  why: "Keys are switched off for a reason. Bringing back an old one can restore access that was meant to be gone."
   events: [UpdateAccessKey]
   source: iam.amazonaws.com
   when:

@@ -3,6 +3,7 @@
   name: Security group opened to the internet
   severity: high
   description: "{actor} opened inbound access on security group {resource} to the whole internet (0.0.0.0/0 or ::/0)."
+  why: "Anything listening behind this group can now be reached, and scanned, by anyone. Open admin ports are usually found by bots within hours."
   events: [AuthorizeSecurityGroupIngress]
   source: ec2.amazonaws.com
   when:
@@ -21,6 +22,7 @@
   name: EBS snapshot made public
   severity: high
   description: "{actor} shared EBS snapshot {resource} with all AWS accounts."
+  why: "Anyone with an AWS account can copy the disk and read everything on it. Deleting the snapshot later does not take back copies."
   events: [ModifySnapshotAttribute]
   source: ec2.amazonaws.com
   when:
@@ -35,6 +37,7 @@
   name: RDS instance made publicly accessible
   severity: high
   description: "{actor} made RDS instance {resource} publicly accessible ({action})."
+  why: "The database gets an address reachable from the internet, leaving only its security group and password in the way."
   events:
     [
       ModifyDBInstance,
@@ -53,6 +56,7 @@
   name: Instance metadata allows IMDSv1
   severity: medium
   description: "{actor} made session tokens optional for instance metadata, so a request-forgery bug on the instance could expose its role credentials."
+  why: "The older metadata service answers simple requests, so a bug in a web app on the server can be used to steal the server's credentials."
   events: [ModifyInstanceMetadataOptions]
   source: ec2.amazonaws.com
   when:
