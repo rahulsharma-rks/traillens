@@ -1,6 +1,6 @@
 {
   "name": "traillens",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Turn exported AWS CloudTrail logs into a readable, risk-flagged timeline. Runs entirely in your browser.",
   "license": "MIT",
   "private": true,

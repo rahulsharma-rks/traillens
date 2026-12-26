@@ -3,6 +3,7 @@
   name: S3 public access block removed
   severity: high
   description: "{actor} removed the public access block on bucket {resource}, allowing public ACLs or policies."
+  why: "This block is the safety net that stops a careless policy or ACL from exposing the bucket. Without it, one bad edit makes the data public."
   events: [DeleteBucketPublicAccessBlock]
   source: s3.amazonaws.com
   tags: [s3, exposure]
@@ -11,6 +12,7 @@
   name: S3 bucket policy changed
   severity: medium
   description: "{actor} replaced the bucket policy on {resource}. Review who the new policy grants access to."
+  why: "The bucket policy decides who can read or change the data. A small edit can hand access to another account or to everyone."
   events: [PutBucketPolicy]
   source: s3.amazonaws.com
   tags: [s3]
@@ -19,6 +21,7 @@
   name: Account-wide S3 public access block removed
   severity: high
   description: "{actor} removed the S3 public access block for the whole account, so any bucket can be made public."
+  why: "It protects every bucket at once, including ones created later. Removing it leaves each bucket to its own settings."
   events: [DeleteAccountPublicAccessBlock]
   source: s3.amazonaws.com
   tags: [s3, exposure]
@@ -27,6 +30,7 @@
   name: S3 bucket opened to everyone
   severity: high
   description: "{actor} set a policy on bucket {resource} that lets anyone on the internet use it, unless a public access block stops it."
+  why: "If the bucket is reachable, its contents can be found and copied by anyone, and public buckets are searched for constantly."
   events: [PutBucketPolicy]
   source: s3.amazonaws.com
   when:

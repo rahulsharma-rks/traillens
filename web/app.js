@@ -4,6 +4,7 @@
   "use strict";
   var TL = window.TrailLens;
   var RULES = window.TRAILLENS_RULES;
+  var INC = window.TrailLensIncident;
   var PAGE = 500;
   var SEV_ORDER = ["critical", "high", "medium", "low", "info", "none"];
   var PIVOT_LABEL = {
@@ -12,6 +13,7 @@
     resource: "Resource",
     rule: "Rule",
     chain: "Sequence",
+    who: "Identity",
   };
 
   var state = {
@@ -33,6 +35,14 @@
     showQuiet: false,
     pending: {},
     linked: [],
+    base: [], // events that pass every filter except "risky only" and the time range: what the chart shows
+    range: null, // [from, to] in ms
+    who: "", // the identity whose page is open
+    raws: new Map(), // original records fetched from the worker, by event
+    waiting: [],
+    openTodo: {},
+    done: {},
+    openPath: {}, // which takeovers show their path, by chain
     chains: [], // findings that need several events, and the events behind each
     sortKey: "time",
     sortDir: 1,
@@ -44,8 +54,8 @@
     drawerIdx: -1,
     lastFocus: null,
     custom: [],
-    rulePage: 0,
-    rulePageSize: 5,
+    openGroups: { "Your own rules": true }, // rule groups and rules opened on the Rules screen
+    openRules: {},
   };
 
   function allRules() {
@@ -63,7 +73,7 @@
       else el.setAttribute(k, attrs[k]);
     });
     (kids || []).forEach(function (c) {
-      el.appendChild(typeof c === "string" ? document.createTextNode(c) : c);
+      if (c !== "") el.appendChild(typeof c === "string" ? document.createTextNode(c) : c);
     });
     return el;
   }
@@ -107,26 +117,17 @@
   }
 
   /* ----- theme ----- */
-  var themeBtns = Array.prototype.slice.call(document.querySelectorAll("[data-theme-set]"));
-  function markTheme(v) {
-    themeBtns.forEach(function (b) {
-      b.setAttribute("aria-pressed", String(b.dataset.themeSet === v));
-    });
-  }
   var savedTheme = lsGet("traillens.theme");
-  markTheme(savedTheme === "light" || savedTheme === "dark" ? savedTheme : "system");
-  themeBtns.forEach(function (b) {
-    b.addEventListener("click", function () {
-      var v = b.dataset.themeSet;
-      if (v === "system") {
-        document.documentElement.removeAttribute("data-theme");
-        lsSet("traillens.theme", null);
-      } else {
-        document.documentElement.setAttribute("data-theme", v);
-        lsSet("traillens.theme", v);
-      }
-      markTheme(v);
-    });
+  $("theme").value = savedTheme === "light" || savedTheme === "dark" ? savedTheme : "system";
+  $("theme").addEventListener("change", function () {
+    var v = $("theme").value;
+    if (v === "system") {
+      document.documentElement.removeAttribute("data-theme");
+      lsSet("traillens.theme", null);
+    } else {
+      document.documentElement.setAttribute("data-theme", v);
+      lsSet("traillens.theme", v);
+    }
   });
 
   /* ----- persisted custom rules and toggles ----- */
@@ -159,8 +160,6 @@
   } catch (e) {
     state.disabled = {};
   }
-  var ps = Number(lsGet("traillens.rulePageSize"));
-  if (ps === 5 || ps === 10) state.rulePageSize = ps;
   state.quiet = readList("traillens.quiet").filter(function (q) {
     return q && !TL.checkQuiet(q);
   });
@@ -182,15 +181,18 @@
   var tabBtns = Array.prototype.slice.call(document.querySelectorAll("#tabs [role=tab]"));
   function showTab(name, focus) {
     tabBtns.forEach(function (b) {
-      var on = b.dataset.tab === name;
+      var on = b.dataset.tab === (name === "actor" ? "timeline" : name);
       b.setAttribute("aria-selected", String(on));
       b.tabIndex = on ? 0 : -1;
       if (on && focus) b.focus();
+      if (on) b.scrollIntoView({ block: "nearest", inline: "center" }); // the row scrolls sideways on phones
     });
     document.querySelectorAll("main > section").forEach(function (s) {
       s.hidden = s.id !== "tab-" + name;
     });
+    if (name === "import") renderStart();
     if (name === "timeline") renderTimeline();
+    if (name === "actor") renderActor();
     if (name === "rules") renderRules();
     if (name === "export") renderPreview();
   }
@@ -369,6 +371,21 @@
     raw: function (m) {
       var pre = $("d-raw");
       if (pre && Number(pre.dataset.k) === m.k) pre.textContent = m.text;
+      if (m.text) state.raws.set(m.k, JSON.parse(m.text));
+      state.waiting = state.waiting.filter(function (w) {
+        if (
+          !w.ks.every(function (k) {
+            return state.raws.has(k);
+          })
+        )
+          return true;
+        w.fn(
+          w.ks.map(function (k) {
+            return state.raws.get(k);
+          }),
+        );
+        return false;
+      });
     },
     failed: function (m) {
       busy(false);
@@ -404,6 +421,21 @@
   );
   host.send({ op: "init", builtin: RULES });
 
+  /* The page holds only a summary of each event. This fetches the original records, then calls fn(records). */
+  function withRecords(events, fn) {
+    var ks = events.map(function (e) {
+      return e.k;
+    });
+    state.waiting.push({ ks: ks, fn: fn });
+    var missing = ks.filter(function (k) {
+      return !state.raws.has(k);
+    });
+    missing.forEach(function (k) {
+      host.send({ op: "raw", k: k });
+    });
+    if (!missing.length) ON.raw({ k: -1, text: "" });
+  }
+
   /* Rules that look at several events run here, over everything loaded, because a new file can complete an old sequence. */
   function link() {
     state.linked.forEach(function (e) {
@@ -420,6 +452,10 @@
       return new Set(c);
     });
     delete state.pivots.chain;
+    state.openPath = {};
+    state.openTodo = {};
+    state.done = {};
+    state.range = null;
   }
 
   /* Three separate steps, so a very large import never blocks the page for the sum of them. */
@@ -577,6 +613,7 @@
 
   function rerender() {
     if (!$("tab-timeline").hidden) renderTimeline();
+    if (!$("tab-actor").hidden) renderActor();
     if (!$("tab-rules").hidden) redrawRules();
     if (!$("tab-export").hidden) renderPreview();
   }
@@ -589,6 +626,10 @@
     state.linked = [];
     state.chains = [];
     state.expanded = new Set();
+    state.raws = new Map();
+    state.waiting = [];
+    state.range = null;
+    if (!$("tab-actor").hidden) showTab("timeline");
     refresh();
   }
 
@@ -612,8 +653,35 @@
     if (state.files.length > LIMIT)
       ul.appendChild(h("li", { text: "and " + (state.files.length - LIMIT) + " more" }));
     $("files-wrap").hidden = !state.files.length;
+    renderStart();
     $("clear").hidden = !state.files.length;
   }
+
+  /* The Import screen sells the tool while it is empty, and points at the results once it is not. */
+  function renderStart() {
+    var n = state.events.length,
+      st = state.stats;
+    $("intro").hidden = $("example").hidden = $("howto").hidden = n > 0;
+    $("summary-box").hidden = !n;
+    $("tab-import").classList.toggle("loaded", n > 0);
+    $("drop-title").textContent = n ? "Add more files" : "Drop CloudTrail files here";
+    $("drop-hint").textContent = n
+      ? "They are merged with what is loaded. Duplicate events are skipped."
+      : "or click to choose. JSON, .json.gz, CSV, .zip or a whole folder.";
+    if (!n) return;
+    $("loaded-title").textContent = plural(n, "event") + " loaded";
+    $("loaded-sub").textContent =
+      plural(st.actors.size, "actor") + (st.t1 >= st.t0 ? ", " + fmtRange(st.t0, st.t1) : "");
+    $("view-flagged").textContent = st.flagged
+      ? "View " + plural(st.flagged, "flagged event")
+      : "View the timeline";
+  }
+  $("view-flagged").addEventListener("click", function () {
+    clearFilters();
+    $("risky").checked = state.stats.flagged > 0;
+    state.shown = PAGE;
+    showTab("timeline", true);
+  });
 
   function clearAll() {
     host.send({ op: "clear" });
@@ -739,64 +807,82 @@
   }
 
   function visible() {
-    var q = $("q").value.trim().toLowerCase(),
-      riskyOnly = $("risky").checked;
+    var riskyOnly = $("risky").checked,
+      r = state.range;
+    state.base = matching();
+    return ordered(
+      state.base.filter(function (e) {
+        if (riskyOnly && !e.findings.length && !(state.showQuiet && e.quieted.length)) return false;
+        return !r || (e.ms >= r[0] && e.ms <= r[1]);
+      }),
+    );
+  }
+
+  function matching() {
+    var q = $("q").value.trim().toLowerCase();
     var anySev = Object.keys(state.sevSel).length > 0,
       p = state.pivots,
       tactic = state.tactic,
       tacticOf = state.stats.tacticOf;
-    return ordered(
-      state.events.filter(function (e) {
-        if (riskyOnly && !e.findings.length && !(state.showQuiet && e.quieted.length)) return false;
-        if (anySev && !state.sevSel[e.top]) return false;
-        if (p.actor && e.actor !== p.actor) return false;
-        if (p.source_ip && e.source_ip !== p.source_ip) return false;
-        if (p.resource && e.resource !== p.resource) return false;
-        if (p.chain && !state.chains[p.chain].has(e)) return false;
-        if (
-          p.rule &&
-          !e.findings.some(function (f) {
-            return f.rule_id === p.rule;
-          })
+    return state.events.filter(function (e) {
+      if (anySev && !state.sevSel[e.top]) return false;
+      if (p.actor && e.actor !== p.actor) return false;
+      if (p.who && TL.identityOf(e) !== p.who) return false;
+      if (p.source_ip && e.source_ip !== p.source_ip) return false;
+      if (p.resource && e.resource !== p.resource) return false;
+      if (p.chain && !state.chains[p.chain].has(e)) return false;
+      if (
+        p.rule &&
+        !e.findings.some(function (f) {
+          return f.rule_id === p.rule;
+        })
+      )
+        return false;
+      if (
+        tactic &&
+        !e.findings.some(function (f) {
+          return (tacticOf[f.rule_id] || []).indexOf(tactic) >= 0;
+        })
+      )
+        return false;
+      if (
+        q &&
+        (
+          e.actor +
+          " " +
+          e.action +
+          " " +
+          e.resource +
+          " " +
+          e.source_ip +
+          " " +
+          e.region +
+          " " +
+          e.label +
+          " " +
+          e.access_key
         )
-          return false;
-        if (
-          tactic &&
-          !e.findings.some(function (f) {
-            return (tacticOf[f.rule_id] || []).indexOf(tactic) >= 0;
-          })
-        )
-          return false;
-        if (
-          q &&
-          (
-            e.actor +
-            " " +
-            e.action +
-            " " +
-            e.resource +
-            " " +
-            e.source_ip +
-            " " +
-            e.region +
-            " " +
-            e.label
-          )
-            .toLowerCase()
-            .indexOf(q) < 0
-        )
-          return false;
-        return true;
-      }),
-    );
+          .toLowerCase()
+          .indexOf(q) < 0
+      )
+        return false;
+      return true;
+    });
   }
 
   function pivotBtn(key, value, text) {
     var b = h("button", { type: "button", class: "pivot bare", text: text || value });
     b.dataset.pk = key;
     b.dataset.pv = value;
-    b.setAttribute("aria-label", "Show only " + PIVOT_LABEL[key] + " " + value);
+    b.setAttribute(
+      "aria-label",
+      key === "who" ? "Everything about " + value : "Show only " + PIVOT_LABEL[key] + " " + value,
+    );
     return b;
+  }
+
+  function sevName(s) {
+    return s === "none" ? "Not flagged" : s[0].toUpperCase() + s.slice(1);
   }
 
   function renderChips() {
@@ -807,128 +893,703 @@
       if (!counts[s] && !state.sevSel[s]) return;
       var b = h(
         "button",
-        { type: "button", class: "sevcard bare", "aria-pressed": String(!!state.sevSel[s]) },
-        [
-          h("span", { class: "n", text: (counts[s] || 0).toLocaleString("en") }),
-          h("span", {
-            class: "l",
-            text: s === "none" ? "Not flagged" : s[0].toUpperCase() + s.slice(1),
-          }),
-        ],
+        { type: "button", class: "sev bare", "aria-pressed": String(!!state.sevSel[s]) },
+        [h("strong", { text: (counts[s] || 0).toLocaleString("en") }), " " + sevName(s)],
       );
       b.dataset.sev = s;
       box.appendChild(b);
     });
   }
 
-  function spanText(ms) {
-    return ms > 0 ? fmtGap(ms) : "-";
-  }
-
   function renderStats() {
     var n = state.events.length,
       st = state.stats,
-      box = $("stats");
-    box.textContent = "";
-    [
-      [n.toLocaleString("en"), "Events analysed"],
-      [
+      pct = n ? (st.flagged * 100) / n : 0;
+    $("stats").textContent = !n
+      ? ""
+      : plural(n, "event") +
+        " analysed, " +
         st.flagged.toLocaleString("en") +
-          (n
-            ? " (" +
-              (st.flagged && (st.flagged * 100) / n < 1
-                ? "<1"
-                : Math.round((st.flagged * 100) / n)) +
-              "%)"
-            : ""),
-        "Flagged as risky",
-      ],
-      [st.actors.size.toLocaleString("en"), "Distinct actors"],
-      [st.t1 >= st.t0 ? spanText(st.t1 - st.t0) : "-", "Time covered"],
-    ].forEach(function (p) {
-      box.appendChild(
-        h("div", { class: "stat" }, [
-          h("span", { class: "n", text: p[0] }),
-          h("span", { class: "l", text: p[1] }),
-        ]),
-      );
+        " (" +
+        (st.flagged && pct < 1 ? "<1" : Math.round(pct)) +
+        "%) flagged, " +
+        plural(st.actors.size, "actor") +
+        (st.t1 > st.t0 ? ", " + fmtGap(st.t1 - st.t0) + " covered" : "");
+  }
+
+  /* "4 Nov 2026, 02:14 to 02:20 UTC" in the time zone the Timeline is using. */
+  function fmtRange(a, b) {
+    var tz = state.local ? undefined : "UTC";
+    function part(ms, o) {
+      o.timeZone = tz;
+      return new Date(ms).toLocaleString("en-GB", o);
+    }
+    function day(ms) {
+      return part(ms, { day: "numeric", month: "short", year: "numeric" });
+    }
+    function clock(ms) {
+      return part(ms, { hour: "2-digit", minute: "2-digit" });
+    }
+    return (
+      day(a) +
+      ", " +
+      clock(a) +
+      " to " +
+      (day(a) === day(b) ? "" : day(b) + ", ") +
+      clock(b) +
+      (state.local ? " your time" : " UTC")
+    );
+  }
+
+  function fmtClock(ms) {
+    return new Date(ms).toLocaleString("en-GB", {
+      hour: "2-digit",
+      minute: "2-digit",
+      timeZone: state.local ? undefined : "UTC",
     });
   }
 
-  var SVGNS = "http://www.w3.org/2000/svg";
+  function fmtDay(ms) {
+    return new Date(ms).toLocaleString("en-GB", {
+      day: "numeric",
+      month: "short",
+      timeZone: state.local ? undefined : "UTC",
+    });
+  }
+
+  /* ----- the banner: completed takeover sequences, above everything else ----- */
+  var ALARMS = 3;
+  function isSequence(id) {
+    return RULES.some(function (r) {
+      return r.id === id && r.correlate && r.correlate.type === "sequence";
+    });
+  }
+
+  function takeovers() {
+    if (state.found && state.found.ver === state.stats.ver) return state.found.list;
+    var ids = {},
+      out = [];
+    RULES.forEach(function (r) {
+      ids[r.id] = isSequence(r.id);
+    });
+    state.events.forEach(function (e) {
+      e.findings.forEach(function (f) {
+        if (ids[f.rule_id] && f.chain !== undefined)
+          out.push({ f: f, steps: inOrder(state.chains[f.chain]) });
+      });
+    });
+    state.found = { ver: state.stats.ver, list: out };
+    return out;
+  }
+
+  function inOrder(events) {
+    return Array.from(events).sort(function (a, b) {
+      return a.ms - b.ms;
+    });
+  }
+
+  /* The kind of step, so that a long sequence can be cut down to one of each. */
+  function stageOf(e) {
+    var found = "";
+    RULES.forEach(function (r) {
+      if (!r.correlate) return;
+      e.findings.forEach(function (f) {
+        if (r.correlate.type === "follows" && f.rule_id === r.id) found = "data read";
+        if (r.correlate.type === "sequence")
+          Object.keys(r.correlate.stages).forEach(function (s) {
+            if (!found && r.correlate.stages[s].indexOf(f.rule_id) >= 0) found = s;
+          });
+      });
+    });
+    return found;
+  }
+
+  var PATH = 6;
+  function pathNodes(steps) {
+    var nodes = [];
+    steps.forEach(function (e) {
+      var last = nodes[nodes.length - 1],
+        name = INC.stepName(e);
+      if (last && last.name === name) last.n++;
+      else nodes.push({ e: e, name: name, n: 1 });
+    });
+    if (nodes.length <= PATH) return nodes;
+    var seen = {},
+      room = PATH;
+    nodes.forEach(function (x, i) {
+      var s = stageOf(x.e);
+      x.keep = i === 0 || (s && !seen[s]);
+      seen[s] = true;
+      if (x.keep) room--;
+    });
+    nodes.forEach(function (x) {
+      if (!x.keep && room > 0 && stageOf(x.e)) {
+        x.keep = true;
+        room--;
+      }
+    });
+    return nodes.filter(function (x) {
+      return x.keep;
+    });
+  }
+
+  /* The attack as connected steps. chain: make each step open its event; without it the path is only a picture. */
+  function pathList(steps, chain) {
+    var ol = h("ol", { class: "path" }),
+      nodes = pathNodes(steps),
+      drawn = 0;
+    nodes.forEach(function (x, i) {
+      drawn += x.n;
+      var what = x.e.resource || x.e.source_ip,
+        inner = [
+          h("strong", { text: x.name + (x.n > 1 ? " \u00d7" + x.n : "") }),
+          h("small", {
+            text:
+              (i && fmtDay(x.e.ms) !== fmtDay(nodes[i - 1].e.ms) ? fmtDay(x.e.ms) + ", " : "") +
+              fmtClock(x.e.ms) +
+              (what ? "  " + what : ""),
+            title: what,
+          }),
+        ],
+        li = h("li");
+      if (i)
+        li.appendChild(h("span", { class: "gap", text: "+" + fmtGap(x.e.ms - nodes[i - 1].e.ms) }));
+      li.appendChild(
+        chain === undefined
+          ? h("span", { class: "node" }, inner)
+          : h(
+              "button",
+              { type: "button", class: "node bare", "data-chain": chain, "data-k": String(x.e.k) },
+              inner,
+            ),
+      );
+      ol.appendChild(li);
+    });
+    if (steps.length > drawn)
+      ol.appendChild(
+        h("li", { class: "others" }, [
+          h("span", { text: steps.length - drawn + " more not drawn" }),
+        ]),
+      );
+    return ol;
+  }
+
+  function describeSteps(steps) {
+    var ips = {},
+      reads = 0;
+    steps.forEach(function (e) {
+      if (e.source_ip) ips[e.source_ip] = true;
+      if (stageOf(e) === "data read") reads++;
+    });
+    var from = Object.keys(ips);
+    return (
+      fmtRange(steps[0].ms, steps[steps.length - 1].ms) +
+      ", " +
+      plural(steps.length, "step") +
+      (from.length === 1
+        ? " from " + from[0]
+        : from.length
+          ? " from " + from.length + " addresses"
+          : "") +
+      (reads ? ", including " + plural(reads, "data read") : "")
+    );
+  }
+
+  var alarmDrawn = 0;
+  function renderAlarm() {
+    var box = $("alarm"),
+      found = takeovers(),
+      many = found.length > 1;
+    box.textContent = "";
+    box.hidden = !found.length;
+    // one panel: a single takeover reads as a sentence, several get a heading and a row each
+    box.classList.toggle("many", many);
+    box.classList.toggle("draw", alarmDrawn !== state.stats.ver); // the line draws itself once per import
+    alarmDrawn = state.stats.ver;
+    if (many)
+      box.appendChild(h("p", { class: "count", text: found.length + " likely account takeovers" }));
+    found.slice(0, ALARMS).forEach(function (t, i) {
+      var id = String(t.f.chain),
+        who = TL.identityOf(t.steps[0]),
+        on = state.pivots.chain === id,
+        open = !many || (state.openPath[id] === undefined ? i === 0 : state.openPath[id]),
+        path = pathList(t.steps, id),
+        show = h("button", {
+          type: "button",
+          class: "show bare",
+          text: on ? "Show all events" : "Show the " + plural(t.steps.length, "step"),
+          "data-chain": id,
+        }),
+        title = h("strong", { text: "Likely account takeover by " + who });
+      if (many) {
+        show.setAttribute("aria-label", show.textContent + ", " + who);
+        title = h("button", { type: "button", class: "toggle bare", text: who, "data-path": id });
+        title.setAttribute("aria-expanded", String(open));
+        title.setAttribute("aria-controls", "path-" + id);
+      }
+      path.id = "path-" + id;
+      path.hidden = !open;
+      box.appendChild(
+        h("div", { class: "case" }, [
+          h("div", { class: "alarm" }, [
+            h("div", {}, [title, h("span", { text: describeSteps(t.steps) })]),
+            show,
+          ]),
+          path,
+          open ? todoBox(t, id) : "",
+        ]),
+      );
+    });
+    if (found.length > ALARMS)
+      box.appendChild(
+        h("p", {
+          class: "rest",
+          text: "and " + (found.length - ALARMS) + " more. Sort by risk to see them all.",
+        }),
+      );
+  }
+
+  function copyBtn(text) {
+    var b = h("button", {
+      type: "button",
+      class: "copy bare",
+      text: "Copy",
+      "aria-label": "Copy command",
+    });
+    b.addEventListener("click", function () {
+      function said(ok) {
+        b.textContent = ok ? "Copied" : "Select it to copy";
+        setTimeout(function () {
+          b.textContent = "Copy";
+        }, 2000);
+      }
+      if (!navigator.clipboard) return said(false);
+      navigator.clipboard.writeText(text).then(
+        function () {
+          said(true);
+        },
+        function () {
+          said(false);
+        },
+      );
+    });
+    return b;
+  }
+
+  function commands(x) {
+    var out = x.cmds.map(function (c) {
+      return h("div", { class: "cmd" }, [h("code", { text: c }), copyBtn(c)]);
+    });
+    if (x.left)
+      out.push(
+        h("p", {
+          class: "muted",
+          text: "One command is left out, because a name it needs is missing from the log or is not safe to paste. Do that step in the console.",
+        }),
+      );
+    return out;
+  }
+
+  function nowIso() {
+    return new Date().toISOString().replace(/\.\d+Z$/, "Z");
+  }
+
+  var PLAN_STEPS = 200;
+  /* Fills t.todo for each takeover, then calls fn. */
+  function withPlans(list, fn) {
+    var left = list.length;
+    if (!left) return fn();
+    list.forEach(function (t) {
+      withRecords(t.steps.slice(0, PLAN_STEPS), function (records) {
+        t.todo = INC.plan(records, nowIso());
+        if (!--left) fn();
+      });
+    });
+  }
+
+  function todoBox(t, id) {
+    var box = h("details", { class: "todo" }, [h("summary", { text: "What to do now" })]);
+    box.dataset.todo = id;
+    box.open = !!state.openTodo[id];
+    box.addEventListener("toggle", function () {
+      if (state.openTodo[id] === box.open) return;
+      state.openTodo[id] = box.open;
+      if (box.open) fill();
+    });
+
+    function fill() {
+      if (!t.todo) {
+        withPlans([t], fill);
+        return;
+      }
+      if (box.querySelector("ol")) return;
+      box.appendChild(
+        h("p", {
+          text: "TrailLens cannot run anything. Save the evidence first, read each command, then run it with an identity you trust.",
+        }),
+      );
+      box.appendChild(
+        h(
+          "ol",
+          {},
+          t.todo.map(function (x) {
+            var key = id + " " + x.id,
+              cb = h("input", { type: "checkbox", id: "todo-" + id + "-" + x.id });
+            cb.checked = !!state.done[key];
+            cb.addEventListener("change", function () {
+              state.done[key] = cb.checked;
+            });
+            return h(
+              "li",
+              {},
+              [
+                cb,
+                h("label", { for: cb.id, text: x.title }),
+                h("p", { text: x.notes.join(" ") }),
+              ].concat(commands(x)),
+            );
+          }),
+        ),
+      );
+    }
+    if (box.open) fill();
+    return box;
+  }
+
+  /* On the empty Import screen: the synthetic sample, run through the real rules, so the example is never out of date. */
+  function renderExample() {
+    var records = JSON.parse(window.TRAILLENS_SAMPLE).Records,
+      events = TL.analyze(records, RULES, {}),
+      res = TL.correlate(events, RULES, "findings"),
+      hit = res.hits.filter(function (x) {
+        return isSequence(x.f.rule_id);
+      })[0],
+      box = $("example-body");
+    if (!hit) return;
+    var steps = inOrder(res.chains[hit.f.chain]);
+    box.appendChild(
+      h("div", { class: "alarm-card" }, [
+        h("strong", { text: "Likely account takeover by " + TL.identityOf(steps[0]) }),
+        h("span", { text: describeSteps(steps) }),
+        pathList(steps),
+      ]),
+    );
+    var others = events.filter(function (e) {
+      return e.findings.length && !e.error && steps.indexOf(e) < 0;
+    });
+    others.sort(function (a, b) {
+      return TL.RANK[b.findings[0].severity] - TL.RANK[a.findings[0].severity];
+    });
+    box.appendChild(
+      h(
+        "ul",
+        { class: "example-rows" },
+        others.slice(0, 3).map(function (e) {
+          return h("li", {}, [badge(e.findings[0].severity), h("span", { text: sentence(e) })]);
+        }),
+      ),
+    );
+  }
+
+  function showChain(id) {
+    clearFilters();
+    setPivot("chain", id);
+  }
+  $("alarm").addEventListener("click", function (e) {
+    var b = e.target.closest("button");
+    if (!b || b.closest(".todo")) return;
+    var id = b.dataset.chain;
+    if (b.dataset.path !== undefined) {
+      id = b.dataset.path;
+      state.openPath[id] = b.getAttribute("aria-expanded") !== "true";
+      renderAlarm();
+      $("alarm")
+        .querySelector('button[data-path="' + id + '"]')
+        .focus();
+      return;
+    }
+    if (b.dataset.k !== undefined) {
+      // a step: show the sequence, and open that event
+      showChain(id);
+      var i = state.rows.indexOf(state.byK[Number(b.dataset.k)]);
+      openDrawer(i, document.querySelector('#tl tr[data-i="' + i + '"] button.open'));
+      return;
+    }
+    if (state.pivots.chain === id) {
+      delete state.pivots.chain;
+      $("risky").checked = true;
+      state.shown = PAGE;
+      renderTimeline();
+    } else showChain(id);
+    var again = $("alarm").querySelector('button.show[data-chain="' + id + '"]');
+    if (again) again.focus();
+  });
+
+  /* ----- activity strip: one lane per severity, so height on the page says how serious it was, not only colour ----- */
+  var SVGNS = "http://www.w3.org/2000/svg",
+    LANE = 15,
+    BINS = 100,
+    MINUTE = 60000,
+    HOUR = 60 * MINUTE,
+    DAY = 24 * HOUR;
+  var STEPS = [1, 2, 5, 10, 15, 30]
+    .map(function (m) {
+      return m * MINUTE;
+    })
+    .concat(
+      [1, 2, 3, 6, 12].map(function (x) {
+        return x * HOUR;
+      }),
+      [1, 2, 7, 14, 30, 60, 90, 180, 365].map(function (x) {
+        return x * DAY;
+      }),
+    );
+
+  function svgEl(tag, attrs) {
+    var el = document.createElementNS(SVGNS, tag);
+    Object.keys(attrs).forEach(function (k) {
+      el.setAttribute(k, String(attrs[k]));
+    });
+    return el;
+  }
+
+  function utcMinute(ms) {
+    return new Date(ms).toISOString().replace("T", " ").slice(0, 16) + " UTC";
+  }
+
+  /* Round times between t0 and t1, at most max of them. */
+  function ticks(t0, t1, max) {
+    var step = STEPS.filter(function (s) {
+      return (t1 - t0) / s <= max;
+    })[0];
+    if (!step) step = Math.ceil((t1 - t0) / max / (365 * DAY)) * 365 * DAY;
+    var out = [],
+      shift = state.local ? new Date(t0).getTimezoneOffset() * MINUTE : 0,
+      t = Math.ceil((t0 - shift) / step) * step + shift;
+    for (; t <= t1; t += step) out.push(t);
+    return { at: out, step: step };
+  }
+
+  function tickText(ms, step, first) {
+    var tz = state.local ? undefined : "UTC",
+      d = new Date(ms),
+      day = d.toLocaleString("en-GB", { day: "numeric", month: "short", timeZone: tz });
+    if (step >= 60 * DAY)
+      return d.toLocaleString("en-GB", { month: "short", year: "numeric", timeZone: tz });
+    if (step >= DAY) return day;
+    var clock = d.toLocaleString("en-GB", { hour: "2-digit", minute: "2-digit", timeZone: tz });
+    return clock === "00:00" ? day : first ? day + ", " + clock : clock;
+  }
+
   function renderActivity() {
-    var evs = state.events,
+    var evs = state.base,
       card = $("activity-card"),
-      svg = $("activity");
-    svg.textContent = "";
-    card.hidden = evs.length < 2 || !(state.stats.t1 >= state.stats.t0);
+      svg = $("activity"),
+      axis = $("axis"),
+      names = $("lanes");
+    svg.textContent = axis.textContent = names.textContent = "";
+    card.hidden = state.events.length < 2 || !(state.stats.t1 > state.stats.t0);
     if (card.hidden) return;
     var t0 = state.stats.t0,
       t1 = state.stats.t1,
-      N = 60,
-      span = Math.max(1, t1 - t0);
-    var bins = [];
-    for (var i = 0; i < N; i++) bins.push({ n: 0, sev: -1 });
+      N = BINS,
+      W = 1000,
+      span = t1 - t0,
+      total = new Array(N).fill(0),
+      lanes = SEV_ORDER.filter(function (s) {
+        return state.stats.sev[s];
+      }),
+      bins = {};
+    lanes.forEach(function (s) {
+      bins[s] = new Array(N).fill(0);
+      names.appendChild(h("span", { text: sevName(s) }));
+    });
     evs.forEach(function (e) {
-      var t = e.ms;
-      if (isNaN(t)) return;
-      var b = bins[Math.min(N - 1, Math.floor(((t - t0) / span) * N))];
-      b.n++;
-      if (e.findings.length) b.sev = Math.max(b.sev, TL.RANK[topOf(e)]);
+      if (isNaN(e.ms)) return;
+      var i = Math.min(N - 1, Math.floor(((e.ms - t0) / span) * N));
+      total[i]++;
+      bins[e.top][i]++;
     });
-    var max = Math.max.apply(
-        null,
-        bins.map(function (b) {
-          return b.n;
+    var H = lanes.length * LANE;
+    svg.setAttribute("viewBox", "0 0 " + W + " " + H);
+    svg.style.height = H + "px";
+
+    var marks = ticks(t0, t1, Math.max(2, Math.floor((card.clientWidth - 80) / 90)));
+    marks.at.forEach(function (t, i) {
+      var pos = (t - t0) / span,
+        label = h("span", { text: tickText(t, marks.step, i === 0) });
+      svg.appendChild(svgEl("line", { x1: pos * W, x2: pos * W, y1: 0, y2: H, class: "tick" }));
+      label.style.left = pos * 100 + "%";
+      if (pos < 0.03) label.className = "from";
+      if (pos > 0.97) label.className = "to";
+      axis.appendChild(label);
+    });
+    lanes.forEach(function (s, row) {
+      var max = Math.max.apply(null, bins[s]);
+      bins[s].forEach(function (n, i) {
+        if (!n) return;
+        var hgt = Math.max(5, Math.sqrt(n / max) * (LANE - 3)),
+          r = svgEl("rect", {
+            x: (i * W) / N + 1,
+            y: (row + 1) * LANE - hgt - 1,
+            width: W / N - 2,
+            height: hgt,
+            class: "mark " + s,
+          }),
+          tip = svgEl("title", {});
+        tip.textContent =
+          sevName(s) +
+          ": " +
+          plural(n, "event") +
+          " around " +
+          utcMinute(t0 + (span * (i + 0.5)) / N);
+        r.appendChild(tip);
+        svg.appendChild(r);
+      });
+      svg.appendChild(
+        svgEl("line", {
+          x1: 0,
+          x2: W,
+          y1: (row + 1) * LANE - 0.5,
+          y2: (row + 1) * LANE - 0.5,
+          class: "lane",
         }),
-      ),
-      w = 600 / N,
-      busiest = 0;
-    bins.forEach(function (b, i) {
-      if (b.n > bins[busiest].n) busiest = i;
-      if (!b.n) return;
-      var hgt = Math.max(4, Math.sqrt(b.n / max) * 60),
-        r = document.createElementNS(SVGNS, "rect");
-      r.setAttribute("x", String(i * w + 1));
-      r.setAttribute("y", String(64 - hgt));
-      r.setAttribute("width", String(w - 2));
-      r.setAttribute("height", String(hgt));
-      r.setAttribute("rx", "1.5");
-      r.setAttribute("class", "bar-rect" + (b.sev >= 0 ? " sev-" + TL.SEVERITIES[b.sev] : ""));
-      var tt = document.createElementNS(SVGNS, "title");
-      tt.textContent =
-        b.n +
-        " event" +
-        (b.n > 1 ? "s" : "") +
-        (b.sev >= 0 ? ", highest risk " + TL.SEVERITIES[b.sev] : "") +
-        ", around " +
-        new Date(t0 + (span * (i + 0.5)) / N).toISOString().replace("T", " ").slice(0, 16) +
-        " UTC";
-      r.appendChild(tt);
-      svg.appendChild(r);
+      );
     });
-    var peak =
-      new Date(t0 + (span * (busiest + 0.5)) / N).toISOString().replace("T", " ").slice(0, 16) +
-      " UTC";
-    var ties =
-      bins.filter(function (b) {
-        return b.n === bins[busiest].n;
-      }).length > 1;
-    $("activity-cap").textContent =
-      (ties ? "Activity is spread evenly; first peak around " : "Busiest around ") +
-      peak +
-      ". Colour shows the highest risk in each slice.";
+    drawRange(state.range);
+    var most = Math.max.apply(null, total),
+      busiest = total.indexOf(most),
+      tie = total.lastIndexOf(most) !== busiest;
     svg.setAttribute(
       "aria-label",
       "Activity over time, " +
-        evs.length +
-        " events. " +
-        (ties ? "First peak" : "Busiest") +
+        plural(evs.length, "event") +
+        (evs.length < state.events.length ? " after filters" : "") +
+        " from " +
+        utcMinute(t0) +
+        " to " +
+        utcMinute(t1) +
+        ". " +
+        (tie ? "First peak" : "Busiest") +
         " around " +
-        peak +
+        utcMinute(t0 + (span * (busiest + 0.5)) / N) +
         ".",
     );
   }
+  /* ----- picking a time range on the chart. The "Time range" button does the same without a mouse ----- */
+  function drawRange(r) {
+    var svg = $("activity"),
+      box = svg.viewBox.baseVal,
+      t0 = state.stats.t0,
+      span = state.stats.t1 - t0;
+    svg.querySelectorAll(".shade").forEach(function (x) {
+      x.remove();
+    });
+    if (!r) return;
+    var a = Math.max(0, ((r[0] - t0) / span) * box.width),
+      b = Math.min(box.width, ((r[1] - t0) / span) * box.width);
+    [
+      [0, a],
+      [b, box.width],
+    ].forEach(function (p) {
+      if (p[1] > p[0])
+        svg.appendChild(
+          svgEl("rect", { x: p[0], y: 0, width: p[1] - p[0], height: box.height, class: "shade" }),
+        );
+    });
+  }
+
+  function setRange(r) {
+    state.range = r;
+    state.shown = PAGE;
+    renderTimeline();
+  }
+
+  (function () {
+    var svg = $("activity"),
+      from = null;
+    function timeAt(e) {
+      var box = svg.getBoundingClientRect(),
+        p = Math.min(1, Math.max(0, (e.clientX - box.left) / box.width));
+      return state.stats.t0 + p * (state.stats.t1 - state.stats.t0);
+    }
+    svg.addEventListener("pointerdown", function (e) {
+      if (e.button) return;
+      from = { x: e.clientX, t: timeAt(e) };
+      svg.setPointerCapture(e.pointerId);
+    });
+    svg.addEventListener("pointermove", function (e) {
+      if (from && Math.abs(e.clientX - from.x) > 3) {
+        var t = timeAt(e);
+        drawRange([Math.min(from.t, t), Math.max(from.t, t)]);
+      }
+    });
+    svg.addEventListener("pointercancel", function () {
+      from = null;
+      drawRange(state.range);
+    });
+    svg.addEventListener("pointerup", function (e) {
+      if (!from) return;
+      var a = from.t,
+        b = timeAt(e),
+        moved = Math.abs(e.clientX - from.x) > 3;
+      from = null;
+      if (moved) return setRange([Math.min(a, b), Math.max(a, b)]);
+      // a click picks one slice, or clears the range when that slice is empty
+      var t0 = state.stats.t0,
+        slice = (state.stats.t1 - t0) / BINS,
+        i = Math.min(BINS - 1, Math.floor((a - t0) / slice)),
+        r = [t0 + i * slice, t0 + (i + 1) * slice];
+      setRange(
+        state.base.some(function (x) {
+          return x.ms >= r[0] && x.ms <= r[1];
+        })
+          ? r
+          : null,
+      );
+    });
+  })();
+
+  function toInput(ms) {
+    var d = new Date(ms - (state.local ? new Date(ms).getTimezoneOffset() * MINUTE : 0));
+    return d.toISOString().slice(0, 19);
+  }
+  function openTimeForm(on) {
+    $("time-form").hidden = !on;
+    $("time-msg").textContent = "";
+    if (!on) return $("time-btn").focus();
+    var r = state.range || [state.stats.t0, state.stats.t1];
+    $("time-from").value = isFinite(r[0]) ? toInput(r[0]) : "";
+    $("time-to").value = isFinite(r[1]) ? toInput(r[1]) : "";
+    $("time-zone").textContent = state.local ? "your time" : "UTC";
+    $("time-from").focus();
+  }
+  $("time-btn").addEventListener("click", function () {
+    openTimeForm($("time-form").hidden);
+  });
+  $("time-cancel").addEventListener("click", function () {
+    openTimeForm(false);
+  });
+  $("time-form").addEventListener("submit", function (e) {
+    e.preventDefault();
+    var z = state.local ? "" : "Z",
+      a = Date.parse($("time-from").value + z),
+      b = Date.parse($("time-to").value + z);
+    if (isNaN(a) || isNaN(b) || b < a) {
+      $("time-msg").textContent = "Choose a start and an end, with the end after the start.";
+      return;
+    }
+    openTimeForm(false);
+    setRange([a, b + 999]);
+  });
+
+  var resizing = null;
+  window.addEventListener("resize", function () {
+    clearTimeout(resizing);
+    resizing = setTimeout(function () {
+      if (!$("tab-timeline").hidden && state.events.length) renderActivity();
+    }, 150);
+  });
 
   function renderActiveFilters() {
     var box = $("active-filters");
@@ -947,6 +1608,18 @@
       x.dataset.rm = k;
       box.appendChild(h("span", { class: "afilter" }, [PIVOT_LABEL[k] + ": " + label, x]));
     });
+    if (state.range) {
+      var off = h("button", {
+        type: "button",
+        class: "x bare",
+        text: "\u00d7",
+        "data-rm": "range",
+      });
+      off.setAttribute("aria-label", "Remove filter Time");
+      box.appendChild(
+        h("span", { class: "afilter" }, ["Time: " + fmtRange(state.range[0], state.range[1]), off]),
+      );
+    }
   }
 
   function rowFor(e, i, prev) {
@@ -972,19 +1645,6 @@
     var open = h("button", { type: "button", class: "open bare", text: sentence(e) });
     open.setAttribute("aria-label", "Open details: " + sentence(e));
     var what = h("td", { class: "what" }, [open]);
-    if (e.error) what.appendChild(h("span", { class: "tag-failed", text: "failed" }));
-    if (e.quieted.length)
-      what.appendChild(
-        h("span", {
-          class: "tag-quiet",
-          title: e.quieted
-            .map(function (f) {
-              return f.rule_id + " " + f.name;
-            })
-            .join(", "),
-          text: plural(e.quieted.length, "flag") + " quieted",
-        }),
-      );
     if (e.findings.length > 1) {
       var n = e.findings.length - 1,
         listId = "more-" + e.k;
@@ -1014,8 +1674,6 @@
         else state.expanded.delete(e.k);
         more.setAttribute("aria-expanded", String(on));
       });
-      what.appendChild(more);
-      what.appendChild(ul);
     }
     var sub = h("span", { class: "sub" }, [e.action]);
     if (e.resource) {
@@ -1027,9 +1685,29 @@
       sub.appendChild(pivotBtn("source_ip", e.source_ip));
       if (e.label) sub.appendChild(h("span", { class: "net", text: e.label }));
     }
+    if (e.error) sub.appendChild(h("span", { class: "tag-failed", text: "failed" }));
+    if (e.quieted.length)
+      sub.appendChild(
+        h("span", {
+          class: "tag-quiet",
+          title: e.quieted
+            .map(function (f) {
+              return f.rule_id + " " + f.name;
+            })
+            .join(", "),
+          text: plural(e.quieted.length, "flag") + " quieted",
+        }),
+      );
     what.appendChild(sub);
+    if (more) {
+      sub.appendChild(more);
+      what.appendChild(ul);
+    }
     tr.appendChild(what);
-    tr.appendChild(h("td", { class: "actor" }, [pivotBtn("actor", e.actor)]));
+    // the sentence has the full name; here the person or role is enough
+    var who = pivotBtn("who", TL.identityOf(e));
+    who.title = e.actor;
+    tr.appendChild(h("td", { class: "actor" }, [who]));
     return tr;
   }
 
@@ -1064,7 +1742,7 @@
       " left)";
   }
 
-  var drawnStats = 0;
+  var drawnStats = "";
   function renderTimeline() {
     var rows = (state.rows = visible()),
       st = state.stats;
@@ -1100,11 +1778,13 @@
     });
     var sv = state.sortKey + ":" + state.sortDir;
     if ($("sortsel").querySelector('option[value="' + sv + '"]')) $("sortsel").value = sv;
-    if (drawnStats !== st.ver) {
+    var drawn = st.ver + (state.local ? " local" : "");
+    if (drawnStats !== drawn) {
       renderStats();
-      renderActivity();
-      drawnStats = st.ver;
+      drawnStats = drawn;
     }
+    renderActivity();
+    renderAlarm();
     renderChips();
     renderActiveFilters();
     renderViews();
@@ -1145,14 +1825,13 @@
     var sel = $("view"),
       was = sel.value;
     sel.textContent = "";
-    sel.appendChild(
-      h("option", { value: "", text: state.views.length ? "Choose a view" : "None saved yet" }),
-    );
+    sel.appendChild(h("option", { value: "", text: "Saved views" }));
     state.views.forEach(function (v, i) {
       sel.appendChild(h("option", { value: String(i), text: v.name }));
     });
     sel.value = state.views[Number(was)] && was !== "" ? was : "";
     $("view-del").hidden = sel.value === "";
+    $("view-label").hidden = !state.views.length;
   }
   $("view").addEventListener("change", function () {
     var v = state.views[Number($("view").value)];
@@ -1232,17 +1911,29 @@
     $("view").focus();
   });
 
-  function resetFilters() {
+  function clearFilters() {
     state.sevSel = {};
     state.pivots = {};
     state.tactic = "";
+    state.range = null;
     $("q").value = "";
     $("risky").checked = false;
+  }
+
+  function resetFilters() {
+    clearFilters();
     state.shown = PAGE;
     renderTimeline();
   }
 
   function setPivot(k, v) {
+    if (k === "who") {
+      state.who = v;
+      showTab("actor");
+      window.scrollTo(0, 0);
+      $("actor-body").querySelector("h2").focus({ preventScroll: true });
+      return;
+    }
     state.pivots[k] = v;
     state.shown = PAGE;
     showTab("timeline");
@@ -1283,11 +1974,16 @@
     if (first) first.focus();
   });
   $("clear-filters").addEventListener("click", resetFilters);
+  $("filters-btn").addEventListener("click", function () {
+    var on = $("filters").classList.toggle("open");
+    $("filters-btn").setAttribute("aria-expanded", String(on));
+  });
   $("chips").addEventListener("click", function (e) {
     var b = e.target.closest("button[data-sev]");
     if (!b) return;
     if (state.sevSel[b.dataset.sev]) delete state.sevSel[b.dataset.sev];
     else state.sevSel[b.dataset.sev] = true;
+    if (state.sevSel.none) $("risky").checked = false; // otherwise the two would cancel out
     state.shown = PAGE;
     renderTimeline();
     var again = document.querySelector('#chips button[data-sev="' + b.dataset.sev + '"]');
@@ -1296,7 +1992,8 @@
   $("active-filters").addEventListener("click", function (e) {
     var b = e.target.closest("button[data-rm]");
     if (!b) return;
-    delete state.pivots[b.dataset.rm];
+    if (b.dataset.rm === "range") state.range = null;
+    else delete state.pivots[b.dataset.rm];
     state.shown = PAGE;
     renderTimeline();
   });
@@ -1337,38 +2034,52 @@
     $("d-title").textContent = ev.action;
     var body = $("d-body");
     body.textContent = "";
-    var dl = h("dl");
-    function row(label, val) {
-      dl.appendChild(h("dt", { text: label }));
-      dl.appendChild(h("dd", {}, [val]));
-    }
-    row("Time", fmtTime(ev.time));
-    row("Actor", pivotBtn("actor", ev.actor, ev.actor));
-    dl.lastChild.appendChild(document.createTextNode(" (" + ev.actor_type + ")"));
-    row("Source IP", ev.source_ip ? pivotBtn("source_ip", ev.source_ip) : "(none)");
-    if (ev.label) dl.lastChild.appendChild(document.createTextNode(" (" + ev.label + ")"));
-    row("Service", ev.source);
-    row("Region", ev.region);
-    row("Resource", ev.resource ? pivotBtn("resource", ev.resource) : "(unspecified)");
-    row("Read-only", ev.read_only ? "yes" : "no");
-    row("Error", ev.error || "none");
-    row("Event ID", ev.id);
-    body.appendChild(dl);
+    var top = ev.findings[0],
+      topRule = top && ruleById(top.rule_id);
+    // what happened, who and where, why it matters, what to do; the raw fields come last, folded
     body.appendChild(
-      h("h3", { text: ev.findings.length ? "Why this was flagged" : "No rules matched" }),
+      h("p", { class: "lead" }, [badge(ev.top), " ", h("strong", { text: sentence(ev) })]),
     );
+    var line = h("p", { class: "muted facts" }, [
+      fmtTime(ev.time) + ", by ",
+      pivotBtn("who", TL.identityOf(ev)),
+    ]);
+    if (ev.source_ip) {
+      line.appendChild(document.createTextNode(" from "));
+      line.appendChild(pivotBtn("source_ip", ev.source_ip));
+      if (ev.label) line.appendChild(document.createTextNode(" (" + ev.label + ")"));
+    }
+    if (ev.resource) {
+      line.appendChild(document.createTextNode(" on "));
+      line.appendChild(pivotBtn("resource", ev.resource));
+    }
+    body.appendChild(line);
+    if (topRule && topRule.why) body.appendChild(h("p", { text: topRule.why }));
+    if (ev.error) body.appendChild(h("p", { text: "This call failed: " + ev.error }));
+    var advice = h("div", { id: "d-todo" });
+    body.appendChild(advice);
+    if (ev.findings.length && !ev.error)
+      withRecords([ev], function (recs) {
+        if (advice.isConnected) fillAdvice(advice, recs[0]);
+      });
+    if (!ev.findings.length) body.appendChild(h("h3", { text: "No rules matched" }));
+    else
+      body.appendChild(
+        h("h3", { text: ev.findings.length > 1 ? "Rules that matched" : "Rule that matched" }),
+      );
     ev.findings.forEach(function (f) {
       var box = h("div", { class: "finding" }, [
         badge(f.severity),
         h("strong", { text: " " + f.rule_id + " " + f.name }),
-        h("p", { text: f.explanation }),
       ]);
       box.dataset.sev = f.severity;
       var r = ruleById(f.rule_id);
+      if (f !== top) box.appendChild(h("p", { text: f.explanation }));
+      if (f !== top && r && r.why) box.appendChild(h("p", { text: r.why }));
       if (r && r.attack && r.attack.length)
         box.appendChild(h("p", { class: "muted", text: "ATT&CK: " + attackText(r) }));
       if (f.chain !== undefined) {
-        var steps = Array.from(state.chains[f.chain]),
+        var steps = inOrder(state.chains[f.chain]),
           LIMIT = 15;
         box.appendChild(h("p", { class: "muted", text: "Events in this sequence:" }));
         box.appendChild(
@@ -1422,8 +2133,25 @@
         ]),
       );
     });
+    var dl = h("dl");
+    [
+      ["Time", fmtTime(ev.time)],
+      ["Actor", ev.actor + " (" + ev.actor_type + ")"],
+      ["Access key", ev.access_key || "(none)"],
+      ["Source IP", ev.source_ip || "(none)"],
+      ["Service", ev.source],
+      ["Region", ev.region],
+      ["Resource", ev.resource || "(unspecified)"],
+      ["Read-only", ev.read_only ? "yes" : "no"],
+      ["Error", ev.error || "none"],
+      ["Event ID", ev.id],
+    ].forEach(function (p) {
+      dl.appendChild(h("dt", { text: p[0] }));
+      dl.appendChild(h("dd", { text: p[1] }));
+    });
+    body.appendChild(h("details", { id: "d-fields" }, [h("summary", { text: "All fields" }), dl]));
     body.appendChild(
-      h("details", {}, [
+      h("details", { id: "d-json" }, [
         h("summary", { text: "Raw JSON" }),
         h("pre", { id: "d-raw", "data-k": String(ev.k), text: "Loading..." }),
       ]),
@@ -1438,6 +2166,33 @@
     $("d-body").scrollTop = 0;
     dlg.scrollTop = 0;
   }
+  function fillAdvice(box, rec) {
+    var fix = INC.fix(rec),
+      stop = INC.block(rec, nowIso());
+    box.appendChild(h("h3", { text: "What to do" }));
+    box.appendChild(
+      h("p", {
+        text:
+          "Ask whoever did this whether it was planned." +
+          (fix ? " If it was not: " + fix.note[0].toLowerCase() + fix.note.slice(1) : ""),
+      }),
+    );
+    if (fix)
+      commands(fix).forEach(function (x) {
+        box.appendChild(x);
+      });
+    box.appendChild(
+      h(
+        "details",
+        {},
+        [
+          h("summary", { text: "It was not them: block this identity" }),
+          h("p", { text: stop.note }),
+        ].concat(commands(stop)),
+      ),
+    );
+  }
+
   $("d-close").addEventListener("click", function () {
     dlg.close();
   });
@@ -1453,19 +2208,16 @@
   dlg.addEventListener("close", function () {
     document.body.classList.remove("locked");
     var t = state.lastFocus;
-    if (t && document.contains(t)) t.focus();
+    // this event arrives a moment after closing: do not pull focus out of a box the person has moved to
+    if (t && document.contains(t) && !document.activeElement.matches("input, select, textarea"))
+      t.focus();
   });
   $("d-body").addEventListener("click", function (e) {
     var cb = e.target.closest("button[data-chain]");
     if (cb) {
-      state.sevSel = {};
-      state.tactic = "";
-      state.pivots = {};
-      $("q").value = "";
-      $("risky").checked = false;
       state.lastFocus = null;
       dlg.close();
-      setPivot("chain", cb.dataset.chain);
+      showChain(cb.dataset.chain);
       $("q").focus();
       return;
     }
@@ -1499,6 +2251,305 @@
     state.lastFocus = null;
     dlg.close();
     setPivot(k, v);
+  });
+
+  /* ----- single-key shortcuts. They can be turned off: speech input users trigger them by accident ----- */
+  var keysOn = lsGet("traillens.keys") !== "off";
+  function markKeys() {
+    document.body.classList.toggle("keys", keysOn);
+    $("keys-toggle").textContent = keysOn ? "Turn shortcuts off" : "Turn shortcuts on";
+  }
+  $("keys-toggle").addEventListener("click", function () {
+    keysOn = !keysOn;
+    lsSet("traillens.keys", keysOn ? null : "off");
+    markKeys();
+  });
+  markKeys();
+
+  function moveRow(by) {
+    var rows = document.querySelectorAll("#tl tbody tr"),
+      here = document.activeElement.closest("#tl tbody tr"),
+      at = here ? Number(here.dataset.i) + by : 0;
+    if (at < 0 || !rows.length) return;
+    if (at >= rows.length) {
+      if (!$("more").hidden) $("more").click(); // it moves focus to the first new row
+      return;
+    }
+    rows[at].querySelector("button.open").focus({ preventScroll: true });
+    rows[at].scrollIntoView({ block: "nearest" });
+  }
+
+  document.addEventListener("keydown", function (e) {
+    if (!keysOn || e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return;
+    if (e.target.closest("input:not([type=checkbox]):not([type=radio]), select, textarea")) return;
+    var key = e.key.toLowerCase(),
+      by = key === "j" ? 1 : key === "k" ? -1 : 0;
+    if (dlg.open) {
+      if (by) $(by > 0 ? "d-next" : "d-prev").click();
+      return;
+    }
+    if (key === "/") {
+      var onRules = !$("tab-rules").hidden;
+      if (!onRules && $("tab-timeline").hidden) {
+        if (!state.events.length) return;
+        showTab("timeline");
+      }
+      e.preventDefault();
+      $(onRules ? "find-rule" : "q").focus();
+    } else if (by && !$("tab-timeline").hidden) {
+      e.preventDefault();
+      moveRow(by);
+    }
+  });
+
+  /* ----- one identity: a person, a user or a role, with all its sessions ----- */
+  var KIND = {
+    Root: "Root account",
+    IAMUser: "IAM user",
+    AssumedRole: "Role",
+    FederatedUser: "Federated user",
+    AWSService: "AWS service",
+  };
+  var MADE = {
+    CreateUser: "User",
+    CreateRole: "Role",
+    CreateAccessKey: "Access key for",
+    UpdateAccessKey: "Access key for",
+    CreateLoginProfile: "Password for",
+    UpdateLoginProfile: "Password for",
+    AssumeRole: "Used role",
+  };
+  var LIST = 8;
+
+  /* Counts events by a key, and keeps when each was first and last seen. Busiest first. */
+  function tally(events, keyOf) {
+    var m = new Map();
+    events.forEach(function (e) {
+      var k = keyOf(e);
+      if (!k) return;
+      var x = m.get(k);
+      if (!x) m.set(k, (x = { key: k, n: 0, first: e, last: e }));
+      x.n++;
+      x.last = e;
+    });
+    return Array.from(m.values()).sort(function (a, b) {
+      return b.n - a.n;
+    });
+  }
+
+  function seen(x) {
+    var a = fmtDay(x.first.ms) + ", " + fmtClock(x.first.ms),
+      b = fmtDay(x.last.ms) + ", " + fmtClock(x.last.ms);
+    return plural(x.n, "event") + ", " + (a === b ? a : a + " to " + b);
+  }
+
+  function panel(title, items, empty) {
+    var more = items.length - LIST;
+    return h("section", {}, [
+      h("h3", { text: title }),
+      items.length
+        ? h("ul", { class: "facts-list" }, items.slice(0, LIST))
+        : h("p", { class: "muted", text: empty }),
+      more > 0
+        ? h("p", { class: "muted", text: "and " + more.toLocaleString("en") + " more" })
+        : "",
+    ]);
+  }
+
+  function renderActor() {
+    var who = state.who,
+      box = $("actor-body"),
+      evs = state.events.filter(function (e) {
+        return TL.identityOf(e) === who;
+      });
+    box.textContent = "";
+    if (!evs.length) {
+      box.appendChild(h("p", { text: "Nothing in the loaded data belongs to " + who + "." }));
+      return;
+    }
+    var type = evs[0].actor_type,
+      flagged = evs.filter(function (e) {
+        return e.findings.length;
+      }),
+      kind =
+        evs[0].actor.indexOf("AWSReservedSSO_") === 0
+          ? "Signs in through IAM Identity Center"
+          : KIND[type] || type,
+      dated = evs.filter(function (e) {
+        return !isNaN(e.ms);
+      });
+    var all = h("button", {
+      type: "button",
+      class: "primary",
+      text:
+        "Show " +
+        (evs.length === 1 ? "this event" : "all " + plural(evs.length, "event")) +
+        " on the Timeline",
+    });
+    all.addEventListener("click", function () {
+      showIdentity(who);
+    });
+    box.appendChild(
+      h("div", { class: "actor-head" }, [
+        h("div", {}, [
+          h("h2", { text: who, tabindex: "-1" }),
+          h("p", {
+            class: "muted",
+            text:
+              kind +
+              ". " +
+              plural(evs.length, "event") +
+              ", " +
+              flagged.length.toLocaleString("en") +
+              " flagged" +
+              (dated.length ? ", " + fmtRange(dated[0].ms, dated[dated.length - 1].ms) : "") +
+              ".",
+          }),
+        ]),
+        all,
+      ]),
+    );
+    takeovers().forEach(function (t) {
+      if (
+        !t.steps.some(function (e) {
+          return TL.identityOf(e) === who;
+        })
+      )
+        return;
+      var b = h("button", {
+        type: "button",
+        class: "show bare",
+        text: "Show the " + plural(t.steps.length, "step"),
+      });
+      b.addEventListener("click", function () {
+        showChain(String(t.f.chain));
+        window.scrollTo(0, 0);
+      });
+      box.appendChild(
+        h("div", { class: "alarm-card" }, [
+          h("div", { class: "alarm" }, [
+            h("div", {}, [
+              h("strong", { text: "Part of a likely account takeover" }),
+              h("span", { text: describeSteps(t.steps) }),
+            ]),
+            b,
+          ]),
+        ]),
+      );
+    });
+
+    var risky = flagged
+      .slice()
+      .sort(function (a, b) {
+        return TL.RANK[b.top] - TL.RANK[a.top] || a.ms - b.ms;
+      })
+      .map(function (e) {
+        var b = h("button", { type: "button", class: "open bare", text: sentence(e) });
+        b.addEventListener("click", function () {
+          showIdentity(who);
+          var i = state.rows.indexOf(e);
+          openDrawer(i, document.querySelector('#tl tr[data-i="' + i + '"] button.open'));
+        });
+        return h("li", { class: "withbadge" }, [
+          badge(e.top),
+          h("div", {}, [b, h("small", { text: fmtTime(e.time) })]),
+        ]);
+      });
+
+    var newNet = {};
+    evs.forEach(function (e) {
+      e.findings.forEach(function (f) {
+        var r = ruleById(f.rule_id);
+        if (r && r.correlate && r.correlate.type === "new_network") newNet[e.source_ip] = true;
+      });
+    });
+    var nets = tally(evs, function (e) {
+      return e.source_ip;
+    }).map(function (x) {
+      return h("li", {}, [
+        h("div", {}, [
+          pivotBtn("source_ip", x.key),
+          x.first.label ? h("span", { class: "net", text: x.first.label }) : "",
+          newNet[x.key] ? h("span", { class: "net new", text: "new for them" }) : "",
+        ]),
+        h("small", { text: seen(x) }),
+      ]);
+    });
+
+    var keys = tally(evs, function (e) {
+        return e.access_key;
+      }),
+      temp = keys.filter(function (x) {
+        return !/^AKIA/.test(x.key);
+      }),
+      keyItems = keys
+        .filter(function (x) {
+          return /^AKIA/.test(x.key);
+        })
+        .map(function (x) {
+          return h("li", {}, [
+            h("code", { text: x.key }),
+            h("small", { text: "Long-lived. " + seen(x) }),
+          ]);
+        });
+    if (temp.length)
+      keyItems.push(
+        h("li", {}, [
+          h("div", { text: plural(temp.length, "temporary session") }),
+          h("small", { text: "These expire by themselves." }),
+        ]),
+      );
+
+    var made = tally(
+      evs.filter(function (e) {
+        return MADE[e.action] && !e.error;
+      }),
+      function (e) {
+        return MADE[e.action] + " " + (e.resource ? e.resource.split("/").pop() : who);
+      },
+    )
+      .sort(function (a, b) {
+        // what was flagged first, so the limit never hides it
+        return (
+          (b.first.findings.length ? 1 : 0) - (a.first.findings.length ? 1 : 0) ||
+          a.first.ms - b.first.ms
+        );
+      })
+      .map(function (x) {
+        var name = x.first.resource ? x.first.resource.split("/").pop() : who,
+          known = name !== who && state.stats.actors.has(name);
+        return h("li", {}, [
+          h("div", {}, [MADE[x.first.action] + " ", known ? pivotBtn("who", name) : name]),
+          h("small", { text: seen(x) }),
+        ]);
+      });
+
+    box.appendChild(
+      h("div", { class: "actor-grid" }, [
+        panel("Riskiest actions", risky, "Nothing they did was flagged."),
+        h("div", {}, [
+          panel("Where they work from", nets, "No addresses recorded."),
+          panel("Access keys", keyItems, "The log does not say which keys were used."),
+          panel("Users, keys and roles they made or used", made, "None in the loaded data."),
+        ]),
+      ]),
+    );
+  }
+
+  function showIdentity(who) {
+    clearFilters();
+    state.pivots.who = who;
+    state.shown = PAGE;
+    showTab("timeline");
+  }
+  $("actor-body").addEventListener("click", function (e) {
+    var pv = e.target.closest("button.pivot");
+    if (!pv) return;
+    if (pv.dataset.pk !== "who") clearFilters();
+    setPivot(pv.dataset.pk, pv.dataset.pv);
+  });
+  $("actor-back").addEventListener("click", function () {
+    showTab("timeline", true);
   });
 
   /* ----- quiet settings and network names ----- */
@@ -1721,6 +2772,12 @@
         c.max_networks +
         " networks, and networks the organisation has worked from for days."
       );
+    if (c.type === "first_use")
+      return (
+        "The first time an identity does this in the loaded data. Needs " +
+        c.min_days +
+        " days of earlier events."
+      );
     if (c.type === "new_region")
       return (
         "A region where nothing was changed earlier in the loaded data. Needs " +
@@ -1775,10 +2832,17 @@
     );
   }
 
-  function generic(t) {
-    return t.replace(/\{(actor|resource|source_ip|action|region|accounts)\}/g, function (_, k) {
-      return "<" + k.replace("_", " ") + ">";
-    });
+  /* The Timeline sentence with its placeholders shown as such: "[actor] deleted bucket [resource]". */
+  function template(t) {
+    var p = h("p", {}, ["On the Timeline: "]);
+    t.split(/(\{(?:actor|resource|source_ip|action|region|accounts)\})/).forEach(
+      function (part, i) {
+        if (i % 2)
+          p.appendChild(h("span", { class: "slot", text: part.slice(1, -1).replace("_", " ") }));
+        else if (part) p.appendChild(document.createTextNode(part));
+      },
+    );
+    return p;
   }
 
   function download(name, text, type) {
@@ -1792,222 +2856,263 @@
     }, 1000);
   }
 
-  function renderPager(box, total, pages) {
-    box.textContent = "";
-    var prev = h("button", { type: "button", text: "Previous", "data-act": "prev" });
-    var next = h("button", { type: "button", text: "Next", "data-act": "next" });
-    prev.disabled = state.rulePage <= 0;
-    next.disabled = state.rulePage >= pages - 1;
-    var size = h(
-      "select",
-      { "aria-label": "Rules per page" },
-      [5, 10].map(function (n) {
-        var o = h("option", { value: String(n), text: String(n) });
-        if (n === state.rulePageSize) o.selected = true;
-        return o;
-      }),
-    );
-    size.dataset.act = "size";
-    box.appendChild(prev);
-    box.appendChild(
-      h("span", {
-        class: "info",
-        text: "Page " + (state.rulePage + 1) + " of " + pages + " (" + total + " rules)",
-      }),
-    );
-    box.appendChild(next);
-    box.appendChild(h("label", {}, ["Per page", size]));
+  var OWN = "Your own rules";
+  function groupOf(r) {
+    return isCustom(r) ? OWN : r.category || "Other";
+  }
+
+  function isCustom(r) {
+    return state.custom.indexOf(r) >= 0;
+  }
+
+  function searchText(r) {
+    return [r.id, r.name, r.why, r.description, r.source, groupOf(r)]
+      .concat(r.events, r.tags, r.attack, r.tactics)
+      .join(" ")
+      .toLowerCase();
   }
 
   function renderRules() {
-    var list = $("rulelist");
+    var list = $("rulelist"),
+      words = $("find-rule").value.trim().toLowerCase().split(/\s+/),
+      sev = $("find-sev").value,
+      searching = !!(words[0] || sev),
+      all = allRules(),
+      groups = {};
     list.textContent = "";
-    var rules = allRules().slice().sort(byId);
     renderQuiet();
-    var pages = Math.max(1, Math.ceil(rules.length / state.rulePageSize));
-    if (state.rulePage > pages - 1) state.rulePage = pages - 1;
-    renderPager($("pager-top"), rules.length, pages);
-    renderPager($("pager-bottom"), rules.length, pages);
     $("dl-custom").hidden = state.custom.length === 0;
-    var counts = state.stats.rules;
-    var from = state.rulePage * state.rulePageSize;
-    rules.slice(from, from + state.rulePageSize).forEach(function (r) {
-      var off = !!state.disabled[r.id],
-        custom = state.custom.some(function (c) {
-          return c.id === r.id;
-        });
-      var cb = h("input", { type: "checkbox", id: "rule-" + r.id });
-      cb.checked = !off;
-      cb.addEventListener("change", function () {
-        if (cb.checked) {
-          delete state.disabled[r.id];
-          if (custom) {
-            forget(r.id);
-            runRules([r]);
-          }
-        } else state.disabled[r.id] = true;
-        saveDisabled();
-        refresh();
-        renderRules();
-        var again = $("rule-" + r.id);
-        if (again) again.focus();
+    var shown = all.filter(function (r) {
+      if (sev && r.severity !== sev) return false;
+      var text = searchText(r);
+      return words.every(function (w) {
+        return text.indexOf(w) >= 0;
       });
-      var li = h("li", { class: "rule" + (off ? " off" : "") });
-      li.dataset.sev = r.severity;
-      var head = [badge(r.severity), h("span", { text: r.name }), h("code", { text: r.id })];
-      if (custom) head.push(h("span", { class: "tag-custom", text: "custom" }));
-      head.push(h("label", { class: "toggle", for: "rule-" + r.id }, [cb, "Enabled"]));
-      li.appendChild(h("h3", {}, head));
-      li.appendChild(h("p", { text: "Why it matters: " + generic(r.description) }));
-      var checks = h("details", {}, [h("summary", { text: "What it checks" })]);
-      checks.appendChild(
-        h("p", {
+    });
+    shown.sort(byId).forEach(function (r) {
+      var g = groupOf(r);
+      (groups[g] = groups[g] || []).push(r);
+    });
+    $("rules-count").textContent = searching
+      ? shown.length + " of " + plural(all.length, "rule")
+      : plural(all.length, "rule");
+    var names = Object.keys(groups).sort(function (a, b) {
+      return (b === OWN) - (a === OWN) || (a < b ? -1 : 1);
+    });
+    names.forEach(function (g) {
+      var hits = groups[g].reduce(function (n, r) {
+        return n + (state.disabled[r.id] ? 0 : state.stats.rules[r.id] || 0);
+      }, 0);
+      var summary = h("summary", {}, [
+        h("span", { class: "gname", text: g }),
+        h("span", {
+          class: "muted",
           text:
-            "Events: " +
-            (r.events.length ? r.events.join(", ") : r.correlate ? "see below" : "any") +
-            (r.source ? " (service " + r.source + ")" : ""),
+            plural(groups[g].length, "rule") +
+            (hits ? ", " + plural(hits, "match", "matches") : ""),
+        }),
+      ]);
+      var box = h("details", { class: "group" }, [
+        summary,
+        h("ul", { class: "rules" }, groups[g].map(ruleItem)),
+      ]);
+      box.open = searching || !!state.openGroups[g];
+      summary.addEventListener("click", function () {
+        if (!searching) state.openGroups[g] = !box.open;
+        setTimeout(labelExpand, 0);
+      });
+      list.appendChild(box);
+    });
+    if (!shown.length)
+      list.appendChild(
+        h("p", {
+          class: "muted",
+          text: "No rule matches. Try a shorter word or another severity.",
         }),
       );
-      if (r.when) checks.appendChild(h("p", { text: "Only when: " + describe(r.when) }));
-      if (r.correlate)
-        checks.appendChild(
-          h("p", { text: "Looks at several events. " + describeLink(r.correlate) }),
-        );
-      if (!r.correlate)
-        checks.appendChild(
-          h("p", {
-            text: r.include_failed
-              ? "Also flags failed calls."
-              : "Ignores calls that failed (for example access denied).",
-          }),
-        );
-      if (r.attack && r.attack.length)
-        checks.appendChild(h("p", { text: "MITRE ATT&CK: " + attackText(r) }));
-      if (TL.ruleRisk(r))
-        checks.appendChild(
-          h("p", {
-            class: "hint",
-            text:
-              "This rule repeats a group inside a repeat, which can be slow. " +
-              (host.hasTimeLimit() ? "It is stopped automatically if it hangs." : ""),
-          }),
-        );
-      li.appendChild(checks);
-      var n = counts[r.id] || 0;
-      var line = h("p", {
-        text: off
-          ? "Rule is off."
-          : state.pending[r.id]
-            ? "Checking the loaded data..."
-            : "Matches in loaded data: " + n.toLocaleString("en") + " ",
-      });
-      if (n > 0 && !off) {
-        var b = h("button", { type: "button", text: "Show matching events" });
-        b.addEventListener("click", function () {
-          state.sevSel = {};
-          state.tactic = "";
-          state.pivots = { rule: r.id };
-          $("q").value = "";
-          $("risky").checked = false;
-          state.shown = PAGE;
-          showTab("timeline");
-        });
-        line.appendChild(b);
-      }
-      li.appendChild(line);
-      var actions = h("div", { class: "actions" });
-      var tpl = h("button", { type: "button", text: "Use as template" });
-      tpl.addEventListener("click", function () {
-        fillForm(r);
-      });
-      var dl = h("button", { type: "button", text: "Download YAML" });
-      dl.addEventListener("click", function () {
-        download(r.id + ".yml", TL.ruleToYaml(r), "text/yaml");
-      });
-      if (!r.correlate) actions.appendChild(tpl); // the form cannot express these
-      actions.appendChild(dl);
-      if (custom) {
-        var del = h("button", {
-          type: "button",
-          text: state.armed === r.id ? "Click again to delete" : "Delete",
-        });
-        del.addEventListener("click", function () {
-          clearTimeout(state.armTimer);
-          if (state.armed !== r.id) {
-            // kept in state so a redraw between the two clicks does not cancel it
-            state.armed = r.id;
-            del.textContent = "Click again to delete";
-            state.armTimer = setTimeout(function () {
-              state.armed = null;
-              if (!$("tab-rules").hidden) redrawRules();
-            }, 4000);
-            return;
-          }
-          state.armed = null;
-          state.custom = state.custom.filter(function (c) {
-            return c.id !== r.id;
-          });
-          delete state.disabled[r.id];
-          saveCustom();
-          saveDisabled();
-          forget(r.id);
-          refresh();
-          renderRules();
-        });
-        actions.appendChild(del);
-      }
-      li.appendChild(actions);
-      list.appendChild(li);
+    $("expand-all").hidden = searching;
+    labelExpand();
+  }
+
+  function groupBoxes() {
+    return Array.prototype.slice.call(document.querySelectorAll("#rulelist > details"));
+  }
+
+  function anyClosed() {
+    return groupBoxes().some(function (d) {
+      return !d.open;
     });
+  }
+
+  function labelExpand() {
+    $("expand-all").textContent = anyClosed() ? "Open all groups" : "Close all groups";
+  }
+  $("expand-all").addEventListener("click", function () {
+    var open = anyClosed();
+    groupBoxes().forEach(function (d) {
+      d.open = open;
+      state.openGroups[d.querySelector(".gname").textContent] = open;
+    });
+    labelExpand();
+  });
+  $("find-rule").addEventListener("input", renderRules);
+  $("find-sev").addEventListener("change", renderRules);
+
+  function ruleItem(r) {
+    var off = !!state.disabled[r.id],
+      custom = isCustom(r),
+      n = state.stats.rules[r.id] || 0;
+    var cb = h("input", { type: "checkbox", id: "rule-" + r.id, "aria-label": "Use " + r.name });
+    cb.checked = !off;
+    cb.addEventListener("change", function () {
+      if (cb.checked) {
+        delete state.disabled[r.id];
+        if (custom) {
+          forget(r.id);
+          runRules([r]);
+        }
+      } else state.disabled[r.id] = true;
+      saveDisabled();
+      refresh();
+      renderRules();
+      var again = $("rule-" + r.id);
+      if (again) again.focus();
+    });
+    var li = h("li", { class: "rule" + (off ? " off" : "") });
+    var status = h("span", {
+      class: "muted",
+      text: off
+        ? "Off"
+        : state.pending[r.id]
+          ? "Checking the loaded data..."
+          : n || !state.events.length
+            ? ""
+            : "No matches",
+    });
+    if (n && !off && !state.pending[r.id]) {
+      status = h("button", {
+        type: "button",
+        text: "Show " + plural(n, "match", "matches"),
+        "aria-label": "Show " + plural(n, "match", "matches") + " for " + r.name,
+      });
+      status.addEventListener("click", function () {
+        state.sevSel = {};
+        state.tactic = "";
+        state.pivots = { rule: r.id };
+        $("q").value = "";
+        $("risky").checked = false;
+        state.shown = PAGE;
+        showTab("timeline");
+      });
+    }
+    li.appendChild(
+      h("div", { class: "rhead" }, [
+        cb,
+        badge(r.severity),
+        h("label", { for: "rule-" + r.id, text: r.name }),
+        h("code", { text: r.id }),
+        status,
+      ]),
+    );
+
+    var body = h("div", { class: "rbody" });
+    if (r.why) body.appendChild(h("p", { text: r.why }));
+    var checks = h("details", {}, [
+      h("summary", { text: "What it checks" }),
+      template(r.description),
+    ]);
+    checks.open = !!state.openRules[r.id];
+    checks.addEventListener("toggle", function () {
+      state.openRules[r.id] = checks.open;
+    });
+    checks.appendChild(
+      h("p", {
+        text:
+          "Events: " +
+          (r.events.length ? r.events.join(", ") : r.correlate ? "see below" : "any") +
+          (r.source ? " (service " + r.source + ")" : ""),
+      }),
+    );
+    if (r.when) checks.appendChild(h("p", { text: "Only when: " + describe(r.when) }));
+    checks.appendChild(
+      h("p", {
+        text: r.correlate
+          ? "Looks at several events. " + describeLink(r.correlate)
+          : r.include_failed
+            ? "Also flags failed calls."
+            : "Ignores calls that failed (for example access denied).",
+      }),
+    );
+    if (r.attack && r.attack.length)
+      checks.appendChild(h("p", { text: "MITRE ATT&CK: " + attackText(r) }));
+    if (TL.ruleRisk(r))
+      checks.appendChild(
+        h("p", {
+          class: "hint",
+          text:
+            "This rule repeats a group inside a repeat, which can be slow. " +
+            (host.hasTimeLimit() ? "It is stopped automatically if it hangs." : ""),
+        }),
+      );
+    var actions = h("div", { class: "actions" });
+    var tpl = h("button", { type: "button", text: "Use as template" });
+    tpl.addEventListener("click", function () {
+      fillForm(r);
+    });
+    var dl = h("button", { type: "button", text: "Download YAML" });
+    dl.addEventListener("click", function () {
+      download(r.id + ".yml", TL.ruleToYaml(r), "text/yaml");
+    });
+    if (!r.correlate) actions.appendChild(tpl); // the form cannot express these
+    actions.appendChild(dl);
+    checks.appendChild(actions);
+    body.appendChild(checks);
+    if (custom) body.appendChild(deleteBtn(r));
+    li.appendChild(body);
+    return li;
+  }
+
+  function deleteBtn(r) {
+    var del = h("button", {
+      type: "button",
+      text: state.armed === r.id ? "Click again to delete" : "Delete",
+    });
+    del.addEventListener("click", function () {
+      clearTimeout(state.armTimer);
+      if (state.armed !== r.id) {
+        // kept in state so a redraw between the two clicks does not cancel it
+        state.armed = r.id;
+        del.textContent = "Click again to delete";
+        state.armTimer = setTimeout(function () {
+          state.armed = null;
+          if (!$("tab-rules").hidden) redrawRules();
+        }, 4000);
+        return;
+      }
+      state.armed = null;
+      state.custom = state.custom.filter(function (c) {
+        return c.id !== r.id;
+      });
+      delete state.disabled[r.id];
+      saveCustom();
+      saveDisabled();
+      forget(r.id);
+      refresh();
+      renderRules();
+    });
+    return del;
   }
 
   /* Redraw the list for something that finished in the background, without moving keyboard focus. */
   function redrawRules() {
-    var list = $("rulelist"),
-      all = function () {
-        return Array.prototype.slice.call(list.querySelectorAll("button, input, summary"));
-      };
-    var open = Array.prototype.map.call(list.querySelectorAll("details"), function (d) {
-        return d.open;
-      }),
-      at = all().indexOf(document.activeElement);
-    renderRules();
-    list.querySelectorAll("details").forEach(function (d, i) {
-      d.open = !!open[i];
-    });
-    if (at >= 0) {
-      var el = all()[Math.min(at, all().length - 1)];
-      if (el) el.focus();
+    function all() {
+      return Array.prototype.slice.call($("rulelist").querySelectorAll("button, input, summary"));
     }
-  }
-
-  function pagerClick(e) {
-    var act = e.target.dataset && e.target.dataset.act;
-    if (!act || act === "size") return;
-    state.rulePage += act === "next" ? 1 : -1;
+    var at = all().indexOf(document.activeElement);
     renderRules();
-    var box = e.currentTarget,
-      btn = box.querySelector('[data-act="' + act + '"]');
-    (btn && !btn.disabled
-      ? btn
-      : box.querySelector("button:not(:disabled)") || $("rulelist")
-    ).focus();
-    $("addrule").scrollIntoView({ block: "nearest" });
+    var now = all();
+    if (at >= 0 && now.length) now[Math.min(at, now.length - 1)].focus();
   }
-
-  function pagerChange(e) {
-    if (e.target.dataset.act !== "size") return;
-    state.rulePageSize = Number(e.target.value);
-    state.rulePage = 0;
-    lsSet("traillens.rulePageSize", String(state.rulePageSize));
-    renderRules();
-    var again = e.currentTarget.querySelector("select");
-    if (again) again.focus();
-  }
-  ["pager-top", "pager-bottom"].forEach(function (id) {
-    $(id).addEventListener("click", pagerClick);
-    $(id).addEventListener("change", pagerChange);
-  });
 
   /* ----- rule builder ----- */
   var OP_LABEL = [
@@ -2342,25 +3447,10 @@
     saveCustom();
     runRules([rule]);
     resetForm();
-    var rules = allRules()
-      .slice()
-      .sort(function (a, b) {
-        return a.id < b.id ? -1 : 1;
-      });
-    state.rulePage = Math.floor(
-      rules
-        .map(function (r) {
-          return r.id;
-        })
-        .indexOf(rule.id) / state.rulePageSize,
-    );
+    state.openGroups[OWN] = true;
     renderRules();
     formMsg(
-      "Saved as " +
-        rule.id +
-        ". It is on page " +
-        (state.rulePage + 1) +
-        " of the list below, and active now.",
+      "Saved as " + rule.id + ". It is active now, and listed under " + OWN + " on this screen.",
       "ok",
     );
   });
@@ -2478,6 +3568,7 @@
           saveCustom();
           runRules(fresh);
           refresh();
+          state.openGroups[OWN] = true;
           renderRules();
         }
         say(
@@ -2509,6 +3600,170 @@
     sarif: ["SARIF", "sarif", "application/json"],
   };
 
+  var CASE_STEPS = 50;
+  /* The takeovers, ready to print. only: the events the report is limited to, or null for all. hide: the redactor. */
+  function reportCases(only, hide) {
+    var keep = only && new Set(only);
+    return takeovers()
+      .filter(function (t) {
+        return (
+          !keep ||
+          t.steps.some(function (e) {
+            return keep.has(e);
+          })
+        );
+      })
+      .map(function (t) {
+        var steps = hide ? t.steps.map(hide) : t.steps,
+          cut = steps.length - CASE_STEPS;
+        return {
+          title: "Likely account takeover by " + TL.identityOf(steps[0]),
+          meta: describeSteps(steps) + ".",
+          steps: steps.slice(0, CASE_STEPS).map(function (e, i) {
+            return {
+              time: e.time,
+              gap: i ? "+" + fmtGap(e.ms - steps[i - 1].ms) : "",
+              name: INC.stepName(e),
+              who: TL.identityOf(e),
+              what: e.resource,
+              from: e.source_ip,
+            };
+          }),
+          more: cut > 0 ? "and " + plural(cut, "more step") + "." : "",
+          todoNote: hide
+            ? "Commands are left out, because they contain names."
+            : "Read each command before you run it.",
+          todo: (t.todo || []).map(function (x) {
+            return { title: x.title + ".", notes: x.notes, cmds: hide ? [] : x.cmds };
+          }),
+        };
+      });
+  }
+
+  /* The same blocks as the downloaded file, drawn with createElement so log text stays text. */
+  function drawReport(box, blocks) {
+    function table(head, rows) {
+      return h("div", { class: "scroll" }, [
+        h("table", {}, [
+          h("thead", {}, [
+            h(
+              "tr",
+              {},
+              head.map(function (x) {
+                return h("th", { scope: "col", text: x });
+              }),
+            ),
+          ]),
+          h(
+            "tbody",
+            {},
+            rows.map(function (r) {
+              return h(
+                "tr",
+                {},
+                r.map(function (v) {
+                  return h("td", { text: v });
+                }),
+              );
+            }),
+          ),
+        ]),
+      ]);
+    }
+    var DRAW = {
+      title: function (x) {
+        return h("h4", { class: "r-title", text: x.text });
+      },
+      facts: function (x) {
+        return h(
+          "p",
+          {},
+          x.lines.map(function (l) {
+            return h("span", { class: "r-line", text: l });
+          }),
+        );
+      },
+      note: function (x) {
+        return h("p", { class: "warn", text: x.text });
+      },
+      h: function (x) {
+        return h("h4", { text: x.text });
+      },
+      p: function (x) {
+        return h("p", { text: x.text });
+      },
+      foot: function (x) {
+        return h("p", { class: "muted", text: x.text });
+      },
+      table: function (x) {
+        return table(x.head, x.rows);
+      },
+      event: function (x) {
+        return h("div", { class: "r-event" }, [
+          badge(x.sev),
+          h("strong", { text: " " + x.action }),
+          " " + x.time,
+          h("span", { class: "r-line", text: "Who: " + x.who }),
+          h("span", { class: "r-line", text: "What: " + x.what }),
+          h(
+            "ul",
+            {},
+            x.rules.map(function (f) {
+              return h("li", {
+                text: f.rule_id + " (" + f.severity + "): " + f.name + ". " + f.explanation,
+              });
+            }),
+          ),
+        ]);
+      },
+      case: function (x) {
+        var c = x.c;
+        return h("div", { class: "alarm-card" }, [
+          h("strong", { text: c.title }),
+          h("span", { text: c.meta }),
+          pathOf(c.steps),
+          c.more ? h("p", { text: c.more }) : "",
+          c.todo.length ? h("h4", { text: "What to do" }) : "",
+          h("p", { text: c.todoNote }),
+          h(
+            "ol",
+            {},
+            c.todo.map(function (t) {
+              return h(
+                "li",
+                {},
+                [h("strong", { text: t.title }), " " + t.notes.join(" ")].concat(
+                  t.cmds.map(function (k) {
+                    return h("div", { class: "cmd" }, [h("code", { text: k })]);
+                  }),
+                ),
+              );
+            }),
+          ),
+        ]);
+      },
+    };
+    function pathOf(steps) {
+      return h(
+        "ol",
+        { class: "path" },
+        steps.map(function (s, i) {
+          return h("li", {}, [
+            i ? h("span", { class: "gap", text: s.gap }) : "",
+            h("span", { class: "node" }, [
+              h("strong", { text: s.name }),
+              h("small", { text: s.time + (s.what ? "  " + s.what : "") }),
+            ]),
+          ]);
+        }),
+      );
+    }
+    box.textContent = "";
+    blocks.forEach(function (x) {
+      box.appendChild(DRAW[x.b](x));
+    });
+  }
+
   function currentReport(max) {
     var fmt = document.querySelector("input[name=fmt]:checked").value,
       riskyOnly = $("exp-risky").checked,
@@ -2530,40 +3785,68 @@
     var quieted = evs.reduce(function (n, e) {
       return n + e.quieted.length;
     }, 0);
-    if (redact) evs = evs.map(TL.redactor(allRules(), { names: names }));
-    var o = { max: max, quieted: quieted, redacted: redact ? (names ? "names" : "ids") : "" },
+    var hide = redact ? TL.redactor(allRules(), { names: names }) : null,
+      list = $("exp-view").checked ? evs : null;
+    // events that are only counted, never printed, are left as they are: hiding 100,000 of them takes a while
+    if (hide)
+      evs = evs.map(function (e) {
+        return e.findings.length || !(riskyOnly || fmt === "sarif") ? hide(e) : e;
+      });
+    var o = {
+        max: max,
+        quieted: quieted,
+        redacted: redact ? (names ? "names" : "ids") : "",
+        cases: fmt === "html" || fmt === "md" ? reportCases(list, hide) : [],
+      },
       text;
     if (fmt === "html") text = TL.toHtml(evs, riskyOnly, null, o);
     else if (fmt === "csv") text = TL.toCsv(evs, riskyOnly, o);
     else if (fmt === "json") text = TL.toJson(evs, riskyOnly, o);
     else if (fmt === "sarif") text = TL.toSarif(evs, allRules(), o);
     else text = TL.toMarkdown(evs, riskyOnly, null, o);
-    return { fmt: fmt, riskyOnly: riskyOnly, redact: redact, text: text, included: included };
+    return {
+      fmt: fmt,
+      redact: redact,
+      text: text,
+      included: included,
+      blocks: fmt === "html" ? TL.reportBlocks(evs, riskyOnly, null, o) : null,
+    };
   }
 
   function renderPreview() {
-    var pre = $("preview");
+    var pre = $("preview"),
+      doc = $("preview-doc"),
+      fmt = document.querySelector("input[name=fmt]:checked").value;
     $("exp-names").disabled = !$("exp-redact").checked;
-    var sarif = document.querySelector("input[name=fmt]:checked").value === "sarif";
-    $("exp-risky").disabled = sarif;
+    $("exp-risky").disabled = fmt === "sarif";
+    doc.hidden = fmt !== "html";
+    pre.hidden = fmt === "html";
     if (!state.events.length) {
-      pre.textContent = "";
+      pre.textContent = doc.textContent = "";
+      doc.hidden = pre.hidden = true;
       $("preview-note").textContent = "Nothing to preview yet. Import a file first.";
       return;
     }
-    var r = currentReport(100),
+    // the checklist needs the original records; fetch them once, then draw again
+    var bare = takeovers().filter(function (t) {
+      return !t.todo;
+    });
+    if (bare.length)
+      withPlans(bare, function () {
+        if (!$("tab-export").hidden) renderPreview();
+      });
+    var r = currentReport(fmt === "html" ? 25 : 100),
       limit = 6000,
-      cutShort = r.text.length > limit || r.included > 100;
-    pre.textContent = r.text.length > limit ? r.text.slice(0, limit) + "\n..." : r.text;
+      cutShort =
+        r.included > (fmt === "html" ? 25 : 100) || (fmt !== "html" && r.text.length > limit);
+    if (r.blocks) drawReport(doc, r.blocks);
+    else pre.textContent = r.text.length > limit ? r.text.slice(0, limit) + "\n..." : r.text;
     $("preview-note").textContent =
-      "Source of the " +
-      FMT[r.fmt][0] +
-      " report, " +
       r.included.toLocaleString("en") +
       " of " +
-      state.events.length.toLocaleString("en") +
-      " events included" +
-      (cutShort ? "; preview truncated, download has everything." : ".");
+      plural(state.events.length, "event") +
+      " included" +
+      (cutShort ? ". This preview is shortened; the download has everything." : ".");
   }
   document.querySelectorAll("input[name=fmt]").forEach(function (el) {
     el.addEventListener("change", renderPreview);
@@ -2576,6 +3859,15 @@
       $("export-status").textContent = "Nothing to export yet. Import a file first.";
       return;
     }
+    withPlans(
+      takeovers().filter(function (t) {
+        return !t.todo;
+      }),
+      saveReport,
+    );
+  });
+
+  function saveReport() {
     var r = currentReport();
     download("traillens-report." + FMT[r.fmt][1], r.text, FMT[r.fmt][2]);
     $("export-status").textContent =
@@ -2584,7 +3876,7 @@
       (r.redact
         ? ", redacted. Read it once before you share it; custom rule names are not changed."
         : ".");
-  });
+  }
 
   refresh();
 
@@ -2593,4 +3885,7 @@
     $("tab-btn-import").click();
     $("sample").click();
   });
+
+  renderStart();
+  setTimeout(renderExample, 0); // after the first paint
 })();

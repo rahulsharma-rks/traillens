@@ -10,6 +10,7 @@ The form covers the common shape (event names, optional service, a flat list of 
 
 A rule is a YAML file, either one rule or a list of rules.
 
+- `description` is the sentence people read on the Timeline. `why` is optional: one or two plain sentences on what could go wrong, shown on the Rules screen and in the detail panel. Built-in rules must have one.
 - Leave out `events` only for rules that match on `when` alone (like root usage).
 
 ## Before you open a pull request

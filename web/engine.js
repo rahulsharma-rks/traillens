@@ -37,6 +37,11 @@
       "dBClusterIdentifier",
       "fileSystemId",
       "backupVaultName",
+      "roleArn",
+      "documentName",
+      "target",
+      "policyId",
+      "subscriptionArn",
     ];
     /* Enterprise tactics as of ATT&CK v20. v19 replaced Defense Evasion with Stealth and Defense Impairment. */
     var TACTICS = [
@@ -401,6 +406,7 @@
         time: str(rec.eventTime),
         actor: String(a[0]),
         actor_type: a[1],
+        access_key: str(identity.accessKeyId),
         action: str(rec.eventName),
         source: str(rec.eventSource),
         region: str(rec.awsRegion),
@@ -731,6 +737,7 @@
      * rule.correlate is one of
      *   {type: new_network, who: person|role, min_events, min_days, max_networks}
      *        any rule event (or any event at all) from a network this identity has not used before
+     *   {type: first_use, min_days}                the first time this identity calls one of the rule's events
      *   {type: new_region, min_events, min_days}   a rule event in a region where nothing was changed before
      *   {type: sequence, within_minutes, at_least, start, strong_start: [rule ids], stages: {name: [rule ids]}}
      *        begins only with the start stage; later steps must come from the same network or a user made during it
@@ -754,7 +761,9 @@
         newRegion = of("new_region"),
         seqs = of("sequence"),
         follows = of("follows"),
-        repeats = of("repeats");
+        repeats = of("repeats"),
+        firstUse = of("first_use"),
+        used = new Set();
       seqs.concat(repeats).forEach(function (r) {
         runs[r.id] = new Map();
       });
@@ -870,6 +879,17 @@
           }
           changes++;
         }
+
+        firstUse.forEach(function (r) {
+          if (!ok || r.events.indexOf(e.action) < 0 || (r.source && e.source !== r.source)) return;
+          var key = r.id + "\n" + who;
+          if (used.has(key)) return;
+          used.add(key);
+          // without some history, everything looks like a first time
+          if (e.ms - first < r.correlate.min_days * 1440 * MIN) return;
+          ids.push(r.id);
+          hit(r, e);
+        });
 
         repeats.forEach(function (r) {
           var c = r.correlate;
@@ -1224,6 +1244,7 @@
         var service = /\.amazonaws\.com$/.test(ev.source_ip),
           out = Object.assign({}, ev, {
             id: "",
+            access_key: "",
             raw: null,
             request: {},
             label: "",
@@ -1344,196 +1365,291 @@
       return n;
     }
 
-    function toMarkdown(events, riskyOnly, minSev, opts) {
+    /* What a report says, as a list of blocks. The Markdown file, the HTML file and the preview on the Export screen
+     * are all drawn from this one list, so they cannot disagree. opts.cases comes from the page: takeovers with
+     * their steps and checklist. */
+    function reportBlocks(events, riskyOnly, minSev, opts) {
       var o = opts || {},
-        max = o.max || Infinity;
-      var shown = select(events, riskyOnly, minSev),
-        risky = riskySorted(shown);
-      var L = ["# TrailLens report", ""];
+        max = o.max || Infinity,
+        shown = select(events, riskyOnly, minSev),
+        risky = riskySorted(shown),
+        flagged = events.filter(function (e) {
+          return e.findings.length;
+        }).length,
+        facts = [];
       if (events.length)
-        L.push("Period: " + events[0].time + " to " + events[events.length - 1].time + "  ");
-      L.push("Events analyzed: " + events.length + "  ");
-      L.push(
-        "Flagged: " +
-          events.filter(function (e) {
-            return e.findings.length;
-          }).length +
-          " (" +
-          summary(events) +
-          ")",
-        "",
-      );
+        facts.push("Period: " + events[0].time + " to " + events[events.length - 1].time);
+      facts.push("Events analyzed: " + events.length);
+      facts.push("Flagged: " + flagged + " (" + summary(events) + ")");
+      var B = [
+        { b: "title", text: "TrailLens report" },
+        { b: "facts", lines: facts },
+      ];
       notes(o).forEach(function (n) {
-        L.push("> " + n, "");
+        B.push({ b: "note", text: n });
       });
-      L.push("## Flagged events", "");
-      if (!risky.length) L.push("No risky events found with the current rules.");
+      (o.cases || []).forEach(function (c) {
+        B.push({ b: "case", c: c });
+      });
+      B.push({ b: "h", text: "Flagged events" });
+      if (!risky.length) B.push({ b: "p", text: "No risky events found with the current rules." });
       risky.slice(0, max).forEach(function (e) {
-        L.push(
-          "### [" + topSeverity(e).toUpperCase() + "] " + md(e.action) + ": " + md(e.time),
-          "",
-        );
-        L.push(
-          "- Who: " +
-            md(e.actor) +
+        B.push({
+          b: "event",
+          sev: topSeverity(e),
+          action: e.action,
+          time: e.time,
+          who:
+            e.actor +
             " (" +
-            md(e.actor_type) +
+            e.actor_type +
             ") from " +
-            md(e.source_ip) +
-            (e.label ? " (" + md(e.label) + ")" : ""),
-        );
-        L.push(
-          "- What: " +
-            md(e.action) +
-            " on " +
-            md(e.resource || "(unspecified)") +
-            " in " +
-            md(e.region),
-        );
-        e.findings.forEach(function (f) {
-          L.push(
-            "- Rule " +
-              md(f.rule_id) +
-              " (" +
-              f.severity +
-              "): " +
-              md(f.name) +
-              ". " +
-              md(f.explanation),
-          );
+            e.source_ip +
+            (e.label ? " (" + e.label + ")" : ""),
+          what: e.action + " on " + (e.resource || "(unspecified)") + " in " + e.region,
+          rules: e.findings,
         });
-        L.push("");
       });
       if (!riskyOnly) {
+        B.push({ b: "h", text: "Full timeline" });
+        B.push({
+          b: "table",
+          head: ["Time", "Actor", "Action", "Resource", "Risk"],
+          rows: shown.slice(0, max).map(function (e) {
+            return [e.time, e.actor, e.action, e.resource, topSeverity(e)];
+          }),
+        });
+      }
+      B.push({
+        b: "foot",
+        text: "Generated by TrailLens. Review flagged events before acting; rules are heuristics.",
+      });
+      return B;
+    }
+
+    var STEP_HEAD = ["Time", "After", "Step", "Who", "On", "From"];
+    function stepRow(s) {
+      return [s.time, s.gap, s.name, s.who, s.what, s.from];
+    }
+
+    function toMarkdown(events, riskyOnly, minSev, opts) {
+      var L = [];
+      function table(head, rows) {
         L.push(
-          "## Full timeline",
-          "",
-          "| Time | Actor | Action | Resource | Risk |",
-          "|---|---|---|---|---|",
+          "| " + head.join(" | ") + " |",
+          "|" +
+            head
+              .map(function () {
+                return "---";
+              })
+              .join("|") +
+            "|",
         );
-        shown.slice(0, max).forEach(function (e) {
-          L.push(
-            "| " +
-              md(e.time) +
-              " | " +
-              md(e.actor) +
-              " | " +
-              md(e.action) +
-              " | " +
-              md(e.resource) +
-              " | " +
-              topSeverity(e) +
-              " |",
-          );
+        rows.forEach(function (r) {
+          L.push("| " + r.map(md).join(" | ") + " |");
         });
         L.push("");
       }
-      L.push(
-        "_Generated by TrailLens. Review flagged events before acting; rules are heuristics._",
-      );
+      var DRAW = {
+        title: function (x) {
+          L.push("# " + x.text, "");
+        },
+        facts: function (x) {
+          L.push(x.lines.map(md).join("  \n"), "");
+        },
+        note: function (x) {
+          L.push("> " + md(x.text), "");
+        },
+        h: function (x) {
+          L.push("## " + x.text, "");
+        },
+        p: function (x) {
+          L.push(md(x.text), "");
+        },
+        foot: function (x) {
+          L.push("_" + x.text + "_");
+        },
+        table: function (x) {
+          table(x.head, x.rows);
+        },
+        event: function (x) {
+          L.push("### [" + x.sev.toUpperCase() + "] " + md(x.action) + ": " + md(x.time), "");
+          L.push("- Who: " + md(x.who), "- What: " + md(x.what));
+          x.rules.forEach(function (f) {
+            L.push(
+              "- Rule " +
+                md(f.rule_id) +
+                " (" +
+                f.severity +
+                "): " +
+                md(f.name) +
+                ". " +
+                md(f.explanation),
+            );
+          });
+          L.push("");
+        },
+        case: function (x) {
+          var c = x.c;
+          L.push("## " + md(c.title), "", md(c.meta), "");
+          table(STEP_HEAD, c.steps.map(stepRow));
+          if (c.more) L.push(md(c.more), "");
+          if (c.todo.length) L.push("### What to do", "");
+          if (c.todoNote) L.push(md(c.todoNote), "");
+          c.todo.forEach(function (t) {
+            L.push("- [ ] **" + md(t.title) + "** " + md(t.notes.join(" ")));
+            if (t.cmds.length) {
+              // indented code: a value holding ``` cannot end the block early
+              L.push("");
+              t.cmds.forEach(function (k) {
+                L.push("          " + k.replace(/[\r\n]+/g, " "));
+              });
+              L.push("");
+            }
+          });
+          L.push("");
+        },
+      };
+      reportBlocks(events, riskyOnly, minSev, opts).forEach(function (x) {
+        DRAW[x.b](x);
+      });
       return L.join("\n") + "\n";
     }
 
     var CSS =
-      "body{font:15px/1.5 system-ui,sans-serif;max-width:1000px;margin:2rem auto;padding:0 1rem;color:#1a1a1a}" +
-      "table{border-collapse:collapse;width:100%}th,td{border:1px solid #ccc;padding:.35rem .5rem;text-align:left;font-size:13px;vertical-align:top}" +
-      "th{background:#f3f3f3}.badge{display:inline-block;padding:0 .4rem;border-radius:3px;border:1px solid #333;font-weight:600;font-size:12px}" +
-      ".critical{background:#5b0000;color:#fff}.high{background:#c0392b;color:#fff}.medium{background:#f5c26b}.low{background:#dfe8f1}.none{color:#666;border-color:#bbb}" +
-      ".card{border:1px solid #ccc;border-left:6px solid #333;padding:.5rem .8rem;margin:.6rem 0}";
+      "body{font:15px/1.55 system-ui,sans-serif;max-width:960px;margin:2rem auto;padding:0 1rem;color:#233040}" +
+      "h1{margin-bottom:.3rem}h2{margin-top:2rem}table{border-collapse:collapse;width:100%}" +
+      "th,td{border-bottom:1px solid #d3dce6;padding:.35rem .5rem;text-align:left;font-size:13px;vertical-align:top;overflow-wrap:anywhere}" +
+      "th{background:#e9eff5}.badge{display:inline-block;padding:0 .45rem;border-radius:4px;font-weight:600;font-size:12px;background:#e6eaec}" +
+      ".critical{background:#9c3f3b;color:#fff}.high{background:#f2cfc7;color:#74271d}.medium{background:#f7e4bd;color:#59420f}.low{background:#dee9f2;color:#2b4760}.none{background:none;color:#576678}" +
+      ".note{background:#fbf5e6;padding:.5rem .8rem;border-radius:5px}.case{background:#faeae7;color:#6a2422;padding:.2rem 1.1rem 1rem;border-radius:6px}.case th{background:none}.case th,.case td{border-color:#e3aea7}" +
+      ".case li{margin:.5rem 0}pre{background:#fff;color:#233040;padding:.5rem .7rem;border-radius:5px;font-size:12px;white-space:pre-wrap;overflow-wrap:anywhere}" +
+      ".event{border-top:1px solid #d3dce6;padding:.6rem 0;break-inside:avoid}.event ul{margin:.3rem 0}.foot{color:#576678;font-size:13px}" +
+      "@media print{body{margin:0;max-width:none}*{print-color-adjust:exact;-webkit-print-color-adjust:exact}}";
 
     function toHtml(events, riskyOnly, minSev, opts) {
-      var ho = opts || {},
-        max = ho.max || Infinity;
-      var shown = select(events, riskyOnly, minSev),
-        risky = riskySorted(shown);
-      var o = [
-        '<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>TrailLens report</title>',
-        "<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; style-src 'unsafe-inline'\">",
-        "<style>" + CSS + "</style></head><body><h1>TrailLens report</h1>",
-        "<p>Events analyzed: " +
-          events.length +
-          ". Flagged: " +
-          events.filter(function (e) {
-            return e.findings.length;
-          }).length +
-          " (" +
-          esc(summary(events)) +
-          ").</p>" +
-          notes(ho)
-            .map(function (n) {
-              return "<p><strong>" + esc(n) + "</strong></p>";
+      function table(head, rows) {
+        return (
+          "<table><tr>" +
+          head
+            .map(function (h) {
+              return "<th>" + esc(h) + "</th>";
             })
-            .join(""),
-        "<h2>Flagged events</h2>",
-      ];
-      if (!risky.length) o.push("<p>No risky events found with the current rules.</p>");
-      risky.slice(0, max).forEach(function (e) {
-        var s = topSeverity(e);
-        o.push(
-          '<div class="card"><span class="badge ' +
-            s +
-            '">' +
-            s.toUpperCase() +
-            "</span> <strong>" +
-            esc(e.action) +
-            "</strong> &middot; " +
-            esc(e.time) +
-            "<br>Who: " +
-            esc(e.actor) +
-            " (" +
-            esc(e.actor_type) +
-            ") from " +
-            esc(e.source_ip) +
-            (e.label ? " (" + esc(e.label) + ")" : "") +
-            "<br>On: " +
-            esc(e.resource || "(unspecified)") +
-            " in " +
-            esc(e.region) +
-            "<ul>",
+            .join("") +
+          "</tr>" +
+          rows
+            .map(function (r) {
+              return (
+                "<tr>" +
+                r
+                  .map(function (v) {
+                    return "<td>" + esc(v) + "</td>";
+                  })
+                  .join("") +
+                "</tr>"
+              );
+            })
+            .join("\n") +
+          "</table>"
         );
-        e.findings.forEach(function (f) {
-          o.push(
-            "<li><strong>" +
-              esc(f.rule_id) +
-              "</strong> (" +
-              esc(f.severity) +
-              "): " +
-              esc(f.name) +
-              ". " +
-              esc(f.explanation) +
-              "</li>",
-          );
-        });
-        o.push("</ul></div>");
-      });
-      if (!riskyOnly) {
-        o.push(
-          "<h2>Full timeline</h2><table><tr><th>Time</th><th>Actor</th><th>Action</th><th>Resource</th><th>Risk</th></tr>",
-        );
-        shown.slice(0, max).forEach(function (e) {
-          var s = topSeverity(e);
-          o.push(
-            "<tr><td>" +
-              esc(e.time) +
-              "</td><td>" +
-              esc(e.actor) +
-              "</td><td>" +
-              esc(e.action) +
-              "</td><td>" +
-              esc(e.resource) +
-              '</td><td><span class="badge ' +
-              s +
-              '">' +
-              s +
-              "</span></td></tr>",
-          );
-        });
-        o.push("</table>");
       }
-      o.push(
-        "<p><em>Generated by TrailLens. Rules are heuristics; review before acting.</em></p></body></html>",
+      var DRAW = {
+        title: function (x) {
+          return "<h1>" + esc(x.text) + "</h1>";
+        },
+        facts: function (x) {
+          return "<p>" + x.lines.map(esc).join("<br>") + "</p>";
+        },
+        note: function (x) {
+          return '<p class="note">' + esc(x.text) + "</p>";
+        },
+        h: function (x) {
+          return "<h2>" + esc(x.text) + "</h2>";
+        },
+        p: function (x) {
+          return "<p>" + esc(x.text) + "</p>";
+        },
+        foot: function (x) {
+          return '<p class="foot">' + esc(x.text) + "</p>";
+        },
+        table: function (x) {
+          return table(x.head, x.rows);
+        },
+        event: function (x) {
+          return (
+            '<div class="event"><span class="badge ' +
+            esc(x.sev) +
+            '">' +
+            esc(x.sev.toUpperCase()) +
+            "</span> <strong>" +
+            esc(x.action) +
+            "</strong> " +
+            esc(x.time) +
+            "<br>Who: " +
+            esc(x.who) +
+            "<br>What: " +
+            esc(x.what) +
+            "<ul>" +
+            x.rules
+              .map(function (f) {
+                return (
+                  "<li><strong>" +
+                  esc(f.rule_id) +
+                  "</strong> (" +
+                  esc(f.severity) +
+                  "): " +
+                  esc(f.name) +
+                  ". " +
+                  esc(f.explanation) +
+                  "</li>"
+                );
+              })
+              .join("") +
+            "</ul></div>"
+          );
+        },
+        case: function (x) {
+          var c = x.c;
+          return (
+            '<section class="case"><h2>' +
+            esc(c.title) +
+            "</h2><p>" +
+            esc(c.meta) +
+            "</p>" +
+            table(STEP_HEAD, c.steps.map(stepRow)) +
+            (c.more ? "<p>" + esc(c.more) + "</p>" : "") +
+            (c.todo.length ? "<h3>What to do</h3>" : "") +
+            (c.todoNote ? "<p>" + esc(c.todoNote) + "</p>" : "") +
+            "<ol>" +
+            c.todo
+              .map(function (t) {
+                return (
+                  "<li><strong>" +
+                  esc(t.title) +
+                  "</strong><br>" +
+                  esc(t.notes.join(" ")) +
+                  (t.cmds.length ? "<pre>" + esc(t.cmds.join("\n")) + "</pre>" : "") +
+                  "</li>"
+                );
+              })
+              .join("") +
+            "</ol></section>"
+          );
+        },
+      };
+      return (
+        '<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>TrailLens report</title>\n' +
+        "<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; style-src 'unsafe-inline'\">\n" +
+        "<style>" +
+        CSS +
+        "</style></head><body>\n" +
+        reportBlocks(events, riskyOnly, minSev, opts)
+          .map(function (x) {
+            return DRAW[x.b](x);
+          })
+          .join("\n") +
+        "\n</body></html>"
       );
-      return o.join("\n");
     }
 
     /* Spreadsheets run cells that start with = + - @ as formulas, and log text can be attacker-controlled. */
@@ -1787,6 +1903,8 @@
       ["id", "name", "severity", "description"].forEach(function (k) {
         if (!d[k]) errs.push("missing '" + k + "'");
       });
+      if (d.why !== undefined && d.why !== null && typeof d.why !== "string")
+        errs.push("'why' must be text");
       if (d.severity && SEVERITIES.indexOf(d.severity) < 0)
         errs.push("severity must be one of " + SEVERITIES.join(", "));
       var events = d.events || [];
@@ -1795,7 +1913,7 @@
         if (!builtin) errs.push("'correlate' rules can only be built in for now");
         else if (
           !isObj(d.correlate) ||
-          ["new_network", "new_region", "sequence", "follows", "repeats"].indexOf(
+          ["new_network", "new_region", "sequence", "follows", "repeats", "first_use"].indexOf(
             d.correlate.type,
           ) < 0
         )
@@ -1856,6 +1974,7 @@
         "severity: " + r.severity,
         "description: " + q(r.description),
       ];
+      if (r.why) L.push("why: " + q(r.why));
       if (r.events && r.events.length) L.push("events: " + JSON.stringify(r.events));
       if (r.source) L.push("source: " + q(r.source));
       if (r.include_failed) L.push("include_failed: true");
@@ -1889,6 +2008,7 @@
         attack: (d.attack || []).map(String),
         tactics: (d.tactics || []).map(String),
       };
+      if (d.why) r.why = String(d.why).trim();
       if (d.correlate) r.correlate = d.correlate;
       if (JSON.stringify(r.when || "").indexOf('"outside_account"') >= 0) r.outside = true;
       return r;
@@ -1920,6 +2040,7 @@
       parseCidr: parseCidr,
       glob: glob,
       redactor: redactor,
+      reportBlocks: reportBlocks,
       toMarkdown: toMarkdown,
       toHtml: toHtml,
       toCsv: toCsv,

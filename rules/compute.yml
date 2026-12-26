@@ -3,6 +3,7 @@
   name: Very large or GPU servers started
   severity: medium
   description: "{actor} started very large or GPU servers in {region}. Confirm this was planned; they are expensive and popular for mining."
+  why: "These cost a lot per hour. Stolen accounts are often used to mine cryptocurrency, and the bill is the first sign."
   events: [RunInstances]
   source: ec2.amazonaws.com
   when:
@@ -17,6 +18,7 @@
   name: Resources created in a new region
   severity: high
   description: "{actor} ran {action} in {region}, a region where nothing was changed before in the loaded data."
+  why: "Attackers like regions you never open, because nobody looks there and alarms may not be set up."
   events:
     [
       RunInstances,

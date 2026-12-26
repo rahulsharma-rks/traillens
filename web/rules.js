@@ -33,7 +33,9 @@ window.TRAILLENS_RULES = [
   ],
   "tactics": [
    "defense-impairment"
-  ]
+  ],
+  "why": "Anything listening behind this group can now be reached, and scanned, by anyone. Open admin ports are usually found by bots within hours.",
+  "category": "Network and public access"
  },
  {
   "id": "TL-002",
@@ -67,7 +69,9 @@ window.TRAILLENS_RULES = [
   "tactics": [
    "initial-access",
    "privilege-escalation"
-  ]
+  ],
+  "why": "Root has no limits and cannot be held back by IAM policies, so routine use puts the whole account one mistake or one stolen password away from being lost.",
+  "category": "Identity and access"
  },
  {
   "id": "TL-003",
@@ -96,7 +100,9 @@ window.TRAILLENS_RULES = [
   "tactics": [
    "persistence",
    "privilege-escalation"
-  ]
+  ],
+  "why": "Whoever holds this identity can now do anything in the account, including creating more admins and removing the evidence.",
+  "category": "Identity and access"
  },
  {
   "id": "TL-004",
@@ -134,7 +140,9 @@ window.TRAILLENS_RULES = [
   "tactics": [
    "persistence",
    "privilege-escalation"
-  ]
+  ],
+  "why": "It grants the same power as an administrator policy but is easier to miss, because inline policies do not appear in the list of managed ones.",
+  "category": "Identity and access"
  },
  {
   "id": "TL-005",
@@ -157,7 +165,9 @@ window.TRAILLENS_RULES = [
   "tactics": [
    "persistence",
    "privilege-escalation"
-  ]
+  ],
+  "why": "Access keys do not expire. One that leaks into a repository or a laptop backup keeps working until someone notices.",
+  "category": "Identity and access"
  },
  {
   "id": "TL-006",
@@ -178,7 +188,9 @@ window.TRAILLENS_RULES = [
   ],
   "tactics": [
    "persistence"
-  ]
+  ],
+  "why": "Every extra user is one more set of credentials to protect. Attackers also create users so they can come back after the first key is revoked.",
+  "category": "Identity and access"
  },
  {
   "id": "TL-007",
@@ -203,7 +215,9 @@ window.TRAILLENS_RULES = [
    "persistence",
    "defense-impairment",
    "credential-access"
-  ]
+  ],
+  "why": "Without MFA a stolen password is enough to sign in. Removing it is a common step before or after taking over a user.",
+  "category": "Identity and access"
  },
  {
   "id": "TL-008",
@@ -242,7 +256,9 @@ window.TRAILLENS_RULES = [
    "mfa"
   ],
   "attack": [],
-  "tactics": []
+  "tactics": [],
+  "why": "A password alone protects this session. Passwords get reused, phished and leaked.",
+  "category": "Identity and access"
  },
  {
   "id": "TL-009",
@@ -259,7 +275,9 @@ window.TRAILLENS_RULES = [
    "iam"
   ],
   "attack": [],
-  "tactics": []
+  "tactics": [],
+  "why": "New passwords fall back to the weaker AWS default, and any expiry or reuse rules you had set stop applying.",
+  "category": "Identity and access"
  },
  {
   "id": "TL-010",
@@ -285,7 +303,9 @@ window.TRAILLENS_RULES = [
   ],
   "tactics": [
    "exfiltration"
-  ]
+  ],
+  "why": "Anyone with an AWS account can copy the disk and read everything on it. Deleting the snapshot later does not take back copies.",
+  "category": "Network and public access"
  },
  {
   "id": "TL-011",
@@ -310,7 +330,9 @@ window.TRAILLENS_RULES = [
    "exposure"
   ],
   "attack": [],
-  "tactics": []
+  "tactics": [],
+  "why": "The database gets an address reachable from the internet, leaving only its security group and password in the way.",
+  "category": "Network and public access"
  },
  {
   "id": "TL-012",
@@ -332,7 +354,9 @@ window.TRAILLENS_RULES = [
   ],
   "tactics": [
    "defense-impairment"
-  ]
+  ],
+  "why": "With logging off, later changes leave no record here. Attackers often do this early to hide what comes next.",
+  "category": "Logging, alerts and guardrails"
  },
  {
   "id": "TL-013",
@@ -354,7 +378,9 @@ window.TRAILLENS_RULES = [
   ],
   "tactics": [
    "defense-impairment"
-  ]
+  ],
+  "why": "Config keeps the history of how resources were set up. Without it you lose the before and after when investigating a change.",
+  "category": "Logging, alerts and guardrails"
  },
  {
   "id": "TL-014",
@@ -375,7 +401,9 @@ window.TRAILLENS_RULES = [
   ],
   "tactics": [
    "defense-impairment"
-  ]
+  ],
+  "why": "GuardDuty watches for known signs of compromise. Deleting the detector also deletes its existing findings.",
+  "category": "Logging, alerts and guardrails"
  },
  {
   "id": "TL-015",
@@ -398,7 +426,9 @@ window.TRAILLENS_RULES = [
   ],
   "tactics": [
    "impact"
-  ]
+  ],
+  "why": "If the key goes, everything encrypted with it goes too, including backups. Scheduled deletion can still be cancelled during the waiting period.",
+  "category": "Logging, alerts and guardrails"
  },
  {
   "id": "TL-016",
@@ -416,7 +446,9 @@ window.TRAILLENS_RULES = [
    "exposure"
   ],
   "attack": [],
-  "tactics": []
+  "tactics": [],
+  "why": "This block is the safety net that stops a careless policy or ACL from exposing the bucket. Without it, one bad edit makes the data public.",
+  "category": "S3 buckets"
  },
  {
   "id": "TL-017",
@@ -433,7 +465,9 @@ window.TRAILLENS_RULES = [
    "s3"
   ],
   "attack": [],
-  "tactics": []
+  "tactics": [],
+  "why": "The bucket policy decides who can read or change the data. A small edit can hand access to another account or to everyone.",
+  "category": "S3 buckets"
  },
  {
   "id": "TL-018",
@@ -470,7 +504,9 @@ window.TRAILLENS_RULES = [
   "tactics": [
    "persistence",
    "privilege-escalation"
-  ]
+  ],
+  "why": "A role open to everyone can be picked up from any AWS account, with whatever permissions it carries.",
+  "category": "Identity and access"
  },
  {
   "id": "TL-019",
@@ -494,7 +530,9 @@ window.TRAILLENS_RULES = [
   "tactics": [
    "persistence",
    "privilege-escalation"
-  ]
+  ],
+  "why": "It gives someone a new way in as that user. Attackers use it to turn a stolen API key into console access.",
+  "category": "Identity and access"
  },
  {
   "id": "TL-020",
@@ -531,7 +569,9 @@ window.TRAILLENS_RULES = [
   "tactics": [
    "persistence",
    "privilege-escalation"
-  ]
+  ],
+  "why": "Anyone this policy is attached to, now or later, becomes an administrator.",
+  "category": "Identity and access"
  },
  {
   "id": "TL-021",
@@ -562,7 +602,9 @@ window.TRAILLENS_RULES = [
    "exposure"
   ],
   "attack": [],
-  "tactics": []
+  "tactics": [],
+  "why": "The older metadata service answers simple requests, so a bug in a web app on the server can be used to steal the server's credentials.",
+  "category": "Network and public access"
  },
  {
   "id": "TL-022",
@@ -580,7 +622,9 @@ window.TRAILLENS_RULES = [
    "exposure"
   ],
   "attack": [],
-  "tactics": []
+  "tactics": [],
+  "why": "It protects every bucket at once, including ones created later. Removing it leaves each bucket to its own settings.",
+  "category": "S3 buckets"
  },
  {
   "id": "TL-023",
@@ -601,7 +645,9 @@ window.TRAILLENS_RULES = [
   ],
   "tactics": [
    "defense-impairment"
-  ]
+  ],
+  "why": "Flow logs show which addresses your servers talked to. Without them it is hard to tell whether data left the network.",
+  "category": "Logging, alerts and guardrails"
  },
  {
   "id": "TL-024",
@@ -622,7 +668,9 @@ window.TRAILLENS_RULES = [
   ],
   "tactics": [
    "defense-impairment"
-  ]
+  ],
+  "why": "Log groups often hold the application and audit logs an investigation needs, and a deleted one cannot be recovered.",
+  "category": "Logging, alerts and guardrails"
  },
  {
   "id": "TL-025",
@@ -698,7 +746,9 @@ window.TRAILLENS_RULES = [
   ],
   "tactics": [
    "defense-impairment"
-  ]
+  ],
+  "why": "A trail that looks healthy but skips regions or event types leaves gaps you only discover when you need the missing part.",
+  "category": "Logging, alerts and guardrails"
  },
  {
   "id": "TL-026",
@@ -723,7 +773,9 @@ window.TRAILLENS_RULES = [
   ],
   "tactics": [
    "defense-impairment"
-  ]
+  ],
+  "why": "A suspended detector finds nothing new, while the service still looks as if it is set up.",
+  "category": "Logging, alerts and guardrails"
  },
  {
   "id": "TL-027",
@@ -744,7 +796,9 @@ window.TRAILLENS_RULES = [
   ],
   "tactics": [
    "defense-impairment"
-  ]
+  ],
+  "why": "Findings from several services stop being collected in one place, so problems are easier to miss.",
+  "category": "Logging, alerts and guardrails"
  },
  {
   "id": "TL-028",
@@ -765,7 +819,9 @@ window.TRAILLENS_RULES = [
   ],
   "tactics": [
    "defense-impairment"
-  ]
+  ],
+  "why": "Outside the organization, its service control policies and central logging no longer apply to this account.",
+  "category": "Logging, alerts and guardrails"
  },
  {
   "id": "TL-029",
@@ -791,7 +847,9 @@ window.TRAILLENS_RULES = [
   ],
   "tactics": [
    "exfiltration"
-  ]
+  ],
+  "why": "Images often contain code, configuration and forgotten credentials, and anyone can now launch a copy.",
+  "category": "Sharing and exposure"
  },
  {
   "id": "TL-030",
@@ -818,7 +876,9 @@ window.TRAILLENS_RULES = [
   ],
   "tactics": [
    "exfiltration"
-  ]
+  ],
+  "why": "Anyone with an AWS account can restore the snapshot and read the whole database.",
+  "category": "Sharing and exposure"
  },
  {
   "id": "TL-031",
@@ -840,7 +900,9 @@ window.TRAILLENS_RULES = [
    "exposure"
   ],
   "attack": [],
-  "tactics": []
+  "tactics": [],
+  "why": "Strangers can run your code with the function's permissions, and you pay for every call.",
+  "category": "Sharing and exposure"
  },
  {
   "id": "TL-032",
@@ -894,7 +956,9 @@ window.TRAILLENS_RULES = [
    "attempt"
   ],
   "attack": [],
-  "tactics": []
+  "tactics": [],
+  "why": "A refused attempt at something this sensitive is either a permissions mistake or someone testing what stolen credentials can do.",
+  "category": "Suspicious patterns"
  },
  {
   "id": "TL-033",
@@ -915,7 +979,9 @@ window.TRAILLENS_RULES = [
    "exposure"
   ],
   "attack": [],
-  "tactics": []
+  "tactics": [],
+  "why": "If the bucket is reachable, its contents can be found and copied by anyone, and public buckets are searched for constantly.",
+  "category": "S3 buckets"
  },
  {
   "id": "TL-034",
@@ -960,7 +1026,9 @@ window.TRAILLENS_RULES = [
   "tactics": [
    "persistence",
    "privilege-escalation"
-  ]
+  ],
+  "why": "This is the most powerful credential an account can have. It never expires, and IAM policies cannot limit it.",
+  "category": "Identity and access"
  },
  {
   "id": "TL-035",
@@ -983,13 +1051,15 @@ window.TRAILLENS_RULES = [
   "tactics": [
    "initial-access"
   ],
+  "why": "A sign-in from somewhere unfamiliar can be travel or a new VPN. It is also the first thing you see when a password is stolen.",
   "correlate": {
    "type": "new_network",
    "who": "person",
    "min_events": 20,
    "min_days": 3,
    "max_networks": 5
-  }
+  },
+  "category": "Suspicious patterns"
  },
  {
   "id": "TL-036",
@@ -1005,6 +1075,7 @@ window.TRAILLENS_RULES = [
   ],
   "attack": [],
   "tactics": [],
+  "why": "Each step can have an innocent explanation. Together, in this order and from the same place, they rarely do.",
   "correlate": {
    "type": "sequence",
    "within_minutes": 1440,
@@ -1025,7 +1096,9 @@ window.TRAILLENS_RULES = [
      "TL-005",
      "TL-006",
      "TL-019",
-     "TL-034"
+     "TL-034",
+     "TL-051",
+     "TL-052"
     ],
     "admin rights": [
      "TL-003",
@@ -1043,10 +1116,16 @@ window.TRAILLENS_RULES = [
      "TL-025",
      "TL-026",
      "TL-027",
-     "TL-028"
+     "TL-028",
+     "TL-056",
+     "TL-057",
+     "TL-060",
+     "TL-062",
+     "TL-063"
     ]
    }
-  }
+  },
+  "category": "Suspicious patterns"
  },
  {
   "id": "TL-037",
@@ -1077,11 +1156,13 @@ window.TRAILLENS_RULES = [
    "credential-access",
    "collection"
   ],
+  "why": "This is where an intrusion becomes a data breach. The list of what was read tells you what to rotate and who to notify.",
   "correlate": {
    "type": "follows",
    "rule": "TL-036",
    "within_minutes": 1440
-  }
+  },
+  "category": "Suspicious patterns"
  },
  {
   "id": "TL-038",
@@ -1098,6 +1179,7 @@ window.TRAILLENS_RULES = [
   ],
   "attack": [],
   "tactics": [],
+  "why": "People who know their job rarely hit several of these refusals in a row. Someone exploring stolen credentials does.",
   "correlate": {
    "type": "repeats",
    "rules": [
@@ -1105,7 +1187,8 @@ window.TRAILLENS_RULES = [
    ],
    "within_minutes": 60,
    "distinct_actions": 2
-  }
+  },
+  "category": "Suspicious patterns"
  },
  {
   "id": "TL-039",
@@ -1126,13 +1209,15 @@ window.TRAILLENS_RULES = [
   "tactics": [
    "initial-access"
   ],
+  "why": "Keys usually work from the same few places. A new one may mean the key was copied.",
   "correlate": {
    "type": "new_network",
    "who": "person",
    "min_events": 20,
    "min_days": 3,
    "max_networks": 5
-  }
+  },
+  "category": "Suspicious patterns"
  },
  {
   "id": "TL-040",
@@ -1153,13 +1238,15 @@ window.TRAILLENS_RULES = [
   "tactics": [
    "initial-access"
   ],
+  "why": "Role credentials belong to a server or a pipeline and should not travel. Seeing them elsewhere is a strong sign they were stolen.",
   "correlate": {
    "type": "new_network",
    "who": "role",
    "min_events": 100,
    "min_days": 3,
    "max_networks": 2
-  }
+  },
+  "category": "Suspicious patterns"
  },
  {
   "id": "TL-041",
@@ -1205,7 +1292,9 @@ window.TRAILLENS_RULES = [
   "tactics": [
    "exfiltration"
   ],
-  "outside": true
+  "why": "The other account can copy the data, and you cannot control or see what happens to it there.",
+  "outside": true,
+  "category": "Sharing and exposure"
  },
  {
   "id": "TL-042",
@@ -1241,7 +1330,9 @@ window.TRAILLENS_RULES = [
    "persistence",
    "privilege-escalation"
   ],
-  "outside": true
+  "why": "Anyone that account allows can now act inside yours. It is normal for vendors, and also a quiet way to keep access.",
+  "outside": true,
+  "category": "Sharing and exposure"
  },
  {
   "id": "TL-043",
@@ -1268,7 +1359,9 @@ window.TRAILLENS_RULES = [
   ],
   "tactics": [
    "impact"
-  ]
+  ],
+  "why": "Anything written since the last backup is gone for good.",
+  "category": "Deletion and data loss"
  },
  {
   "id": "TL-044",
@@ -1327,7 +1420,9 @@ window.TRAILLENS_RULES = [
   ],
   "tactics": [
    "impact"
-  ]
+  ],
+  "why": "These settings are what let you undo a mistake. They are often removed just before something is deleted.",
+  "category": "Deletion and data loss"
  },
  {
   "id": "TL-045",
@@ -1353,7 +1448,9 @@ window.TRAILLENS_RULES = [
   ],
   "tactics": [
    "impact"
-  ]
+  ],
+  "why": "Once the store is gone, its data can only come back from a backup, if there is one.",
+  "category": "Deletion and data loss"
  },
  {
   "id": "TL-046",
@@ -1374,6 +1471,7 @@ window.TRAILLENS_RULES = [
   "tactics": [
    "impact"
   ],
+  "why": "One deletion is housekeeping. Several kinds in quick succession suggest a script with a bug, or someone doing damage on purpose.",
   "correlate": {
    "type": "repeats",
    "rules": [
@@ -1385,7 +1483,8 @@ window.TRAILLENS_RULES = [
    ],
    "within_minutes": 60,
    "distinct_actions": 3
-  }
+  },
+  "category": "Deletion and data loss"
  },
  {
   "id": "TL-047",
@@ -1411,7 +1510,9 @@ window.TRAILLENS_RULES = [
   ],
   "tactics": [
    "impact"
-  ]
+  ],
+  "why": "These cost a lot per hour. Stolen accounts are often used to mine cryptocurrency, and the bill is the first sign.",
+  "category": "Unusual compute"
  },
  {
   "id": "TL-048",
@@ -1443,10 +1544,395 @@ window.TRAILLENS_RULES = [
   "tactics": [
    "stealth"
   ],
+  "why": "Attackers like regions you never open, because nobody looks there and alarms may not be set up.",
   "correlate": {
    "type": "new_region",
    "min_events": 100,
    "min_days": 3
-  }
+  },
+  "category": "Unusual compute"
+ },
+ {
+  "id": "TL-049",
+  "name": "Shell command sent to servers",
+  "severity": "medium",
+  "description": "{actor} used {action} to run a shell script on {resource}. Confirm this was expected.",
+  "events": [
+   "SendCommand"
+  ],
+  "source": "ssm.amazonaws.com",
+  "when": {
+   "path": "requestParameters.documentName",
+   "op": "regex",
+   "value": "AWS-Run(Shell|PowerShell)Script$"
+  },
+  "include_failed": false,
+  "tags": [
+   "ssm",
+   "execution"
+  ],
+  "attack": [
+   "T1651"
+  ],
+  "tactics": [
+   "execution"
+  ],
+  "why": "It runs code on servers without SSH, an open port or a login on the machine, so it is as useful to an attacker as to your operations team.",
+  "category": "Servers and functions"
+ },
+ {
+  "id": "TL-050",
+  "name": "First shell session by this identity",
+  "severity": "low",
+  "description": "{actor} opened a Session Manager shell on {resource}, the first time in the loaded data.",
+  "events": [
+   "StartSession"
+  ],
+  "source": "ssm.amazonaws.com",
+  "when": null,
+  "include_failed": false,
+  "tags": [
+   "ssm",
+   "execution",
+   "anomaly"
+  ],
+  "attack": [
+   "T1651"
+  ],
+  "tactics": [
+   "execution"
+  ],
+  "why": "A shell gives direct access to the server and its role. Most people who need one use it regularly, so a first time is worth a glance.",
+  "correlate": {
+   "type": "first_use",
+   "min_days": 3
+  },
+  "category": "Servers and functions"
+ },
+ {
+  "id": "TL-051",
+  "name": "Identity provider added or changed",
+  "severity": "high",
+  "description": "{actor} ran {action}. Whoever controls that identity provider can sign in to this account.",
+  "events": [
+   "CreateSAMLProvider",
+   "UpdateSAMLProvider",
+   "CreateOpenIDConnectProvider",
+   "UpdateOpenIDConnectProviderThumbprint",
+   "AddClientIDToOpenIDConnectProvider"
+  ],
+  "source": "iam.amazonaws.com",
+  "when": null,
+  "include_failed": false,
+  "tags": [
+   "iam",
+   "persistence"
+  ],
+  "attack": [
+   "T1484.002"
+  ],
+  "tactics": [
+   "privilege-escalation"
+  ],
+  "why": "A trusted identity provider can let people in without any IAM user, and that access survives deleting stolen keys.",
+  "category": "Identity and access"
+ },
+ {
+  "id": "TL-052",
+  "name": "Access key switched back on",
+  "severity": "medium",
+  "description": "{actor} reactivated an access key for {resource}.",
+  "events": [
+   "UpdateAccessKey"
+  ],
+  "source": "iam.amazonaws.com",
+  "when": {
+   "path": "requestParameters.status",
+   "op": "equals",
+   "value": "Active"
+  },
+  "include_failed": false,
+  "tags": [
+   "iam",
+   "credentials"
+  ],
+  "attack": [
+   "T1098.001"
+  ],
+  "tactics": [
+   "persistence"
+  ],
+  "why": "Keys are switched off for a reason. Bringing back an old one can restore access that was meant to be gone.",
+  "category": "Identity and access"
+ },
+ {
+  "id": "TL-053",
+  "name": "Lambda code changed outside a pipeline",
+  "severity": "low",
+  "description": "{actor} replaced the code of Lambda function {resource}. Deployments made through roles are not flagged.",
+  "events": [
+   "UpdateFunctionCode20150331v2"
+  ],
+  "source": "lambda.amazonaws.com",
+  "when": {
+   "path": "userIdentity.type",
+   "op": "in",
+   "value": [
+    "IAMUser",
+    "Root"
+   ]
+  },
+  "include_failed": false,
+  "tags": [
+   "lambda"
+  ],
+  "attack": [],
+  "tactics": [],
+  "why": "New code runs with the function's permissions the next time it is called. A change made by hand also skips review.",
+  "category": "Servers and functions"
+ },
+ {
+  "id": "TL-054",
+  "name": "Lambda function URL without authentication",
+  "severity": "high",
+  "description": "{actor} gave Lambda function {resource} a public URL with no authentication.",
+  "events": [
+   "CreateFunctionUrlConfig",
+   "UpdateFunctionUrlConfig"
+  ],
+  "source": "lambda.amazonaws.com",
+  "when": {
+   "path": "requestParameters.authType",
+   "op": "equals",
+   "value": "NONE"
+  },
+  "include_failed": false,
+  "tags": [
+   "lambda",
+   "exposure"
+  ],
+  "attack": [],
+  "tactics": [],
+  "why": "Anyone who finds the address can run the function. That can be intended for a webhook, but the code then has to check callers itself.",
+  "category": "Servers and functions"
+ },
+ {
+  "id": "TL-055",
+  "name": "Server startup script changed",
+  "severity": "high",
+  "description": "{actor} changed the user data of instance {resource}. A script placed there can run with the server's permissions.",
+  "events": [
+   "ModifyInstanceAttribute"
+  ],
+  "source": "ec2.amazonaws.com",
+  "when": {
+   "path": "requestParameters.userData",
+   "op": "exists"
+  },
+  "include_failed": false,
+  "tags": [
+   "ec2",
+   "persistence"
+  ],
+  "attack": [],
+  "tactics": [],
+  "why": "User data can run as root when the server starts, so a changed script is a way to take over the machine and stay on it.",
+  "category": "Servers and functions"
+ },
+ {
+  "id": "TL-056",
+  "name": "EventBridge rule disabled",
+  "severity": "medium",
+  "description": "{actor} disabled EventBridge rule {resource}. Alerts or automation that depend on it will stop.",
+  "events": [
+   "DisableRule"
+  ],
+  "source": "events.amazonaws.com",
+  "when": null,
+  "include_failed": false,
+  "tags": [
+   "detection"
+  ],
+  "attack": [
+   "T1685"
+  ],
+  "tactics": [
+   "defense-impairment"
+  ],
+  "why": "Security alerts are often delivered through these rules. The detector stays on, but nobody hears it.",
+  "category": "Logging, alerts and guardrails"
+ },
+ {
+  "id": "TL-057",
+  "name": "CloudWatch alarms removed or muted",
+  "severity": "medium",
+  "description": "{actor} ran {action}, so some alarms will no longer notify anyone.",
+  "events": [
+   "DeleteAlarms",
+   "DisableAlarmActions"
+  ],
+  "source": "monitoring.amazonaws.com",
+  "when": null,
+  "include_failed": false,
+  "tags": [
+   "detection"
+  ],
+  "attack": [
+   "T1685"
+  ],
+  "tactics": [
+   "defense-impairment"
+  ],
+  "why": "An alarm that notifies nobody is the same as no alarm. Quieting them also hides the effects of other changes.",
+  "category": "Logging, alerts and guardrails"
+ },
+ {
+  "id": "TL-058",
+  "name": "Notification subscription removed",
+  "severity": "low",
+  "description": "{actor} removed an SNS subscription. Check that alerts still reach someone.",
+  "events": [
+   "Unsubscribe"
+  ],
+  "source": "sns.amazonaws.com",
+  "when": null,
+  "include_failed": false,
+  "tags": [
+   "detection"
+  ],
+  "attack": [],
+  "tactics": [],
+  "why": "If this was the address your alerts went to, the next one will not arrive.",
+  "category": "Logging, alerts and guardrails"
+ },
+ {
+  "id": "TL-059",
+  "name": "First use of Bedrock models",
+  "severity": "medium",
+  "description": "{actor} called a Bedrock model ({action}) for the first time in the loaded data. Stolen keys are often used this way.",
+  "events": [
+   "InvokeModel",
+   "InvokeModelWithResponseStream",
+   "Converse",
+   "ConverseStream"
+  ],
+  "source": "bedrock.amazonaws.com",
+  "when": null,
+  "include_failed": false,
+  "tags": [
+   "ai",
+   "anomaly",
+   "cost"
+  ],
+  "attack": [
+   "T1496.004"
+  ],
+  "tactics": [
+   "impact"
+  ],
+  "why": "Model calls are billed by use, and stolen keys are sold for exactly this. The cost can grow quickly.",
+  "correlate": {
+   "type": "first_use",
+   "min_days": 3
+  },
+  "category": "AI and email abuse"
+ },
+ {
+  "id": "TL-060",
+  "name": "Bedrock invocation logging deleted",
+  "severity": "high",
+  "description": "{actor} deleted Bedrock invocation logging, so prompts and responses are no longer recorded.",
+  "events": [
+   "DeleteModelInvocationLoggingConfiguration"
+  ],
+  "source": "bedrock.amazonaws.com",
+  "when": null,
+  "include_failed": false,
+  "tags": [
+   "ai",
+   "logging"
+  ],
+  "attack": [
+   "T1685"
+  ],
+  "tactics": [
+   "defense-impairment"
+  ],
+  "why": "Without this log you cannot see what was sent to the models, or by whom, if usage suddenly jumps.",
+  "category": "AI and email abuse"
+ },
+ {
+  "id": "TL-061",
+  "name": "Email sending settings changed",
+  "severity": "medium",
+  "description": "{actor} ran {action}, which changes what this account can send by email.",
+  "events": [
+   "PutAccountDetails",
+   "UpdateAccountSendingEnabled",
+   "PutAccountSendingAttributes",
+   "VerifyEmailIdentity",
+   "VerifyDomainIdentity",
+   "CreateEmailIdentity"
+  ],
+  "source": "ses.amazonaws.com",
+  "when": null,
+  "include_failed": false,
+  "tags": [
+   "email"
+  ],
+  "attack": [],
+  "tactics": [],
+  "why": "A hijacked account can send spam or phishing from your domain, which can damage its reputation for a long time.",
+  "category": "AI and email abuse"
+ },
+ {
+  "id": "TL-062",
+  "name": "Organization guardrail removed",
+  "severity": "high",
+  "description": "{actor} ran {action}, which can remove limits that organization policies place on accounts.",
+  "events": [
+   "DetachPolicy",
+   "DeletePolicy",
+   "DisablePolicyType"
+  ],
+  "source": "organizations.amazonaws.com",
+  "when": null,
+  "include_failed": false,
+  "tags": [
+   "organization"
+  ],
+  "attack": [],
+  "tactics": [],
+  "why": "These policies limit even administrators. Once one is gone, actions you believed were impossible may be allowed.",
+  "category": "Logging, alerts and guardrails"
+ },
+ {
+  "id": "TL-063",
+  "name": "Web firewall protection removed",
+  "severity": "high",
+  "description": "{actor} ran {action}, removing web application firewall protection.",
+  "events": [
+   "DeleteWebACL",
+   "DisassociateWebACL",
+   "DeleteRuleGroup"
+  ],
+  "source": null,
+  "when": {
+   "path": "eventSource",
+   "op": "regex",
+   "value": "^waf"
+  },
+  "include_failed": false,
+  "tags": [
+   "waf"
+  ],
+  "attack": [
+   "T1685"
+  ],
+  "tactics": [
+   "defense-impairment"
+  ],
+  "why": "Requests the firewall was stopping, such as injection attempts and floods, now reach the application.",
+  "category": "Logging, alerts and guardrails"
  }
 ];

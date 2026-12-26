@@ -3,6 +3,7 @@
   name: Database deleted without a final snapshot
   severity: high
   description: "{actor} deleted database {resource} and skipped the final snapshot, so it can only be restored from older backups."
+  why: "Anything written since the last backup is gone for good."
   events: [DeleteDBInstance, DeleteDBCluster]
   source: rds.amazonaws.com
   when:
@@ -17,6 +18,7 @@
   name: Protection against data loss removed
   severity: medium
   description: "{actor} ran {action} on {resource}, removing versioning, backups or deletion protection."
+  why: "These settings are what let you undo a mistake. They are often removed just before something is deleted."
   events:
     [
       PutBucketVersioning,
@@ -51,6 +53,7 @@
   name: Data store deleted
   severity: medium
   description: "{actor} deleted {resource} ({action}). Confirm it was no longer needed."
+  why: "Once the store is gone, its data can only come back from a backup, if there is one."
   events: [DeleteBucket, DeleteDBInstance, DeleteDBCluster, DeleteTable, DeleteFileSystem]
   tags: [data, destruction]
   attack: [T1485]
@@ -60,6 +63,7 @@
   name: Several kinds of destructive change
   severity: high
   description: "{actor} made at least three kinds of destructive change within an hour, most recently {action} on {resource}. This is how ransom attacks and serious mistakes look."
+  why: "One deletion is housekeeping. Several kinds in quick succession suggest a script with a bug, or someone doing damage on purpose."
   correlate:
     {
       type: repeats,

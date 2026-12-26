@@ -2,7 +2,7 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const { TL, sampleRecords, builtinRules, analyze, fired, clone } = require("../testlib/helpers");
 
-const ALL_IDS = Array.from({ length: 48 }, (_, i) => "TL-" + String(i + 1).padStart(3, "0"));
+const ALL_IDS = Array.from({ length: 63 }, (_, i) => "TL-" + String(i + 1).padStart(3, "0"));
 const SAMPLE_IDS = [...ALL_IDS.slice(0, 17), "TL-032", "TL-036"]; // rule-cases and sequences tests cover the others
 const REC = { eventName: "ListBuckets", eventTime: "2026-01-01T00:00:00Z" };
 

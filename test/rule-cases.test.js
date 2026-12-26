@@ -453,6 +453,102 @@ const CASES = {
       { instanceType: t },
     ]),
   },
+  "TL-049": {
+    yes: [
+      ["SendCommand", "ssm", { documentName: "AWS-RunShellScript" }],
+      ["SendCommand", "ssm", { documentName: "AWS-RunPowerShellScript" }],
+    ],
+    no: [["SendCommand", "ssm", { documentName: "AWS-RunPatchBaseline" }]],
+  },
+  "TL-051": {
+    yes: [
+      ["CreateSAMLProvider", "iam", { name: "idp" }],
+      ["CreateOpenIDConnectProvider", "iam", { url: "https://idp.example.com" }],
+    ],
+    no: [
+      ["ListSAMLProviders", "iam", null],
+      ["DeleteSAMLProvider", "iam", {}],
+    ],
+  },
+  "TL-052": {
+    yes: [["UpdateAccessKey", "iam", { userName: "u", status: "Active" }]],
+    no: [["UpdateAccessKey", "iam", { userName: "u", status: "Inactive" }]],
+  },
+  "TL-053": {
+    yes: [["UpdateFunctionCode20150331v2", "lambda", { functionName: "f" }]],
+    no: [
+      [
+        "UpdateFunctionCode20150331v2",
+        "lambda",
+        { functionName: "f" },
+        {
+          userIdentity: {
+            type: "AssumedRole",
+            arn: "arn:aws:sts::111122223333:assumed-role/ci/run",
+          },
+        },
+      ],
+    ],
+  },
+  "TL-054": {
+    yes: [["CreateFunctionUrlConfig", "lambda", { functionName: "f", authType: "NONE" }]],
+    no: [["CreateFunctionUrlConfig", "lambda", { functionName: "f", authType: "AWS_IAM" }]],
+  },
+  "TL-055": {
+    yes: [
+      ["ModifyInstanceAttribute", "ec2", { instanceId: "i-1", userData: "<sensitiveDataRemoved>" }],
+    ],
+    no: [
+      [
+        "ModifyInstanceAttribute",
+        "ec2",
+        { instanceId: "i-1", instanceType: { value: "t3.micro" } },
+      ],
+    ],
+  },
+  "TL-056": {
+    yes: [["DisableRule", "events", { name: "alerts" }]],
+    no: [["EnableRule", "events", { name: "alerts" }]],
+  },
+  "TL-057": {
+    yes: [
+      ["DeleteAlarms", "monitoring", { alarmNames: ["a"] }],
+      ["DisableAlarmActions", "monitoring", { alarmNames: ["a"] }],
+    ],
+    no: [["PutMetricAlarm", "monitoring", { alarmName: "a" }]],
+  },
+  "TL-058": {
+    yes: [["Unsubscribe", "sns", { subscriptionArn: "arn:aws:sns:us-east-1:111122223333:t:1" }]],
+    no: [["Subscribe", "sns", {}]],
+  },
+  "TL-060": {
+    yes: [["DeleteModelInvocationLoggingConfiguration", "bedrock", null]],
+    no: [["PutModelInvocationLoggingConfiguration", "bedrock", {}]],
+  },
+  "TL-061": {
+    yes: [
+      ["PutAccountDetails", "ses", {}],
+      ["VerifyDomainIdentity", "ses", { domain: "example.com" }],
+    ],
+    no: [["GetSendQuota", "ses", null]],
+  },
+  "TL-062": {
+    yes: [["DetachPolicy", "organizations", { policyId: "p-1" }]],
+    no: [
+      ["DetachPolicy", "iot", {}],
+      ["AttachPolicy", "organizations", {}],
+    ],
+  },
+  "TL-063": {
+    yes: [
+      ["DeleteWebACL", "wafv2", { name: "w" }],
+      ["DisassociateWebACL", "waf-regional", {}],
+    ],
+    no: [
+      ["DeleteRuleGroup", "network-firewall", {}],
+      ["CreateWebACL", "wafv2", {}],
+    ],
+  },
 };
 
 let n = 0;

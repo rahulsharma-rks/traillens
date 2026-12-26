@@ -1,12 +1,14 @@
+<img src="docs/img/logo.svg" width="72" alt="">
+
 # TrailLens
 
-Open an exported AWS CloudTrail file, see who changed what, and which changes made the account less safe. No account connection, no database, no upload.
+Drop in an exported AWS CloudTrail log and see who changed what, whether it looks like an attack, and what to do next. No account connection, no database, no upload.
 
 **[Live demo](https://traillens-cloudtrail.netlify.app)** (uses synthetic data, press "Try the synthetic sample")
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/img/timeline-dark.png">
-  <img alt="TrailLens timeline showing risk-flagged AWS events, severity counts and an activity strip" src="docs/img/timeline-light.png">
+  <img alt="TrailLens timeline: a likely account takeover drawn as four connected steps, an activity chart by severity, and the flagged events below" src="docs/img/timeline-light.png">
 </picture>
 
 Everything runs in your browser. Your logs are never uploaded.
@@ -15,7 +17,33 @@ Everything runs in your browser. Your logs are never uploaded.
 
 Open `web/index.html` in a browser, or host the `web/` folder on any static host (GitHub Pages, Netlify, S3). Drop a CloudTrail export anywhere on the page (`.json`, `.json.gz`, JSON lines, `.csv`, a `.zip` or a whole folder) or press "Try the synthetic sample". For something bigger, [samples/](samples/README.md) has two weeks of synthetic logs with an attack hidden in them, and a 98,000-event set for testing speed.
 
-You get a risk-flagged timeline of who changed what, summary cards, an activity strip, click-to-filter on actor, IP, resource and rule, a detail panel, saved views, and export as Markdown, HTML, CSV, JSON or SARIF, optionally redacted. There is a System / Light / Dark switch. The analyser page carries a Content-Security-Policy that stops its scripts from making network requests.
+### What you get
+
+- **The attack as a path.** Events that look like an account takeover are linked into connected steps, with the time between them.
+- **What to do next.** Each takeover has a checklist, and flagged changes come with next steps: why it matters and, where there is one, the AWS CLI command that undoes it.
+- **A page for each identity.** The networks they work from, their access keys, riskiest actions, and the users, keys and roles they made or used. Search for an access key ID to trace it.
+- **A timeline in plain sentences.** Filter by severity, actor, IP, resource, rule, ATT&CK tactic or time (drag across the chart), and save the views you use.
+- **A report you can hand over.** HTML or Markdown that starts with the attack path, redacted by default. CSV, JSON and SARIF too.
+
+There is an Auto / Light / Dark theme menu. Press `/` to search and `J` / `K` to move between events. The analyser page carries a Content-Security-Policy that stops its scripts from making network requests.
+
+### About the suggested commands
+
+TrailLens cannot run anything; it only shows text to copy. Read each command first, save your evidence, and run it with an identity you trust. "Block this identity" locks out whoever made the call, so make sure that is not you.
+
+Names in a log can be chosen by an attacker, so every value is quoted for the shell, and a command is left out when a name in it is not safe to paste. The syntax was checked with the AWS CLI, but the commands have not been run against a live account yet. Try them in a sandbox first.
+
+### Why not a script, Athena or GuardDuty?
+
+Often they are the better choice. TrailLens is for the moment someone hands you a log and asks what happened.
+
+| | Better when |
+|---|---|
+| **A script** | You have one known question, or want a check that runs by itself. The hard part is deciding what is suspicious without flagging every Terraform run, which is what the rules here are for |
+| **Athena** | You have months of logs across many accounts and know what to ask. TrailLens reads its CSV results |
+| **GuardDuty** | You want an account watched live. It cannot look at an export from an account where it was off |
+
+### Speed
 
 Analysis runs in a background worker. In a test with 500,000 small synthetic events (300 MB of JSON) the import took about 5 seconds and the longest pause in the page was about 0.7 seconds; real events are often larger, so expect more memory and time.
 
@@ -36,22 +64,23 @@ On the Rules screen, "Quiet known activity" hides flags by actor (`ci-deployer/*
 
 The app has five tabs: Import, Timeline, Rules, Export and Why TrailLens (what it is for, and when it is not the right tool). Contact is a separate page, see below.
 
-## What's new in 0.2
+## What's new in 0.3
 
-| | 0.1 | 0.2 |
+| | 0.2 | 0.3 |
 |---|---|---|
-| Built-in rules | 17 | 48 |
-| Detection | One event at a time | Also links related events, such as the steps of an account takeover |
-| Import | JSON files (`.json`, `.json.gz`, JSON lines) | Also `.zip`, whole folders, and CSV from Athena, CloudTrail Lake or the console |
-| Large files | Could freeze the page | Analysed in the background, with a progress bar and a Stop button |
-| Noise | Switch a rule off | Also quiet known activity, name your networks, list accounts you trust |
-| Export | Markdown, HTML | Also CSV, JSON and SARIF, with optional redaction |
+| Built-in rules | 48 | 63, each with the reason it matters |
+| Takeovers | A row in the list | A path of connected steps at the top, with a checklist |
+| Next steps | None | Commands to copy, for flagged changes that can be undone |
+| People and roles | Filter the list by name | A page for each one |
+| Chart | One strip, coloured by risk | A lane for each severity, a time axis, and drag to filter |
+| Rules screen | 5 or 10 per page | Grouped, with search and a severity filter |
+| Report | Opens on Markdown source | A readable report, redacted by default |
 
 Full list in the [changelog](CHANGELOG.md).
 
 ## What it flags
 
-48 rules ship in `rules/` (also listed on the Rules screen): security groups opened to the internet, root usage, AdministratorAccess attached, wildcard inline policies, MFA removal, console sign-in without MFA, new access keys, CloudTrail / Config / GuardDuty switched off, KMS key deletion, public snapshots and RDS, S3 public-access-block removal and bucket policy changes, roles anyone can assume, public AMIs and Lambda functions, flow logs and log groups deleted, trail settings that record less, Security Hub disabled, leaving the organization, databases and buckets deleted, backups or versioning removed, and very large or GPU servers. Where a rule matches a [MITRE ATT&CK](https://attack.mitre.org/) technique (v20 IDs) it is tagged, and the Timeline can filter by tactic.
+63 rules ship in `rules/` (also listed on the Rules screen): security groups opened to the internet, root usage, AdministratorAccess attached, wildcard inline policies, MFA removal, console sign-in without MFA, new access keys, CloudTrail / Config / GuardDuty switched off, KMS key deletion, public snapshots and RDS, S3 public-access-block removal and bucket policy changes, roles anyone can assume, public AMIs and Lambda functions, flow logs and log groups deleted, trail settings that record less, Security Hub disabled, leaving the organization, databases and buckets deleted, backups or versioning removed, very large or GPU servers, shell commands sent to servers, new identity providers and reactivated keys, changed Lambda code and startup scripts, muted alerts, removed organization and web firewall guardrails, first-time Bedrock use and email sending changes. Where a rule matches a [MITRE ATT&CK](https://attack.mitre.org/) technique (v20 IDs) it is tagged, and the Timeline can filter by tactic.
 
 Some rules look at several events together:
 
@@ -74,7 +103,7 @@ Imported and built rules are stored in your browser only. To make a rule permane
 
 ## How it is built
 
-- `web/`: the whole app, plain static files. `engine.js` (parser, normalizer, rule engine, redaction, reports) works in the browser and in Node, so the tests run the exact code users get. `session.js` reads files and runs rules inside the worker, `host.js` starts and watches that worker, and `app.js` is the interface.
+- `web/`: the whole app, plain static files. `engine.js` (parser, normalizer, rule engine, redaction, reports) works in the browser and in Node, so the tests run the exact code users get. `incident.js` names the steps of an attack and suggests what to do. `session.js` reads files and runs rules inside the worker, `host.js` starts and watches that worker, and `app.js` is the interface.
 - `rules/*.yml`: the built-in rules. `npm run build` compiles them into `web/rules.js` and the sample into `web/sample.js`; CI fails if those are stale. Format with `npm run format` (Prettier), which skips generated and vendored files.
 - `web/vendor/js-yaml.min.js`: js-yaml 4.3.3, vendored, used only to import your own rule files in the browser. A test checks it is byte-identical to the npm package.
 - No framework or bundler on purpose: the analyser works from `file://` under a strict CSP with nothing to install.
@@ -119,6 +148,6 @@ To report a vulnerability, see [SECURITY.md](SECURITY.md). For what the app stor
 
 ## Status and scope
 
-v0.2 is file-based CloudTrail only. Not included: live AWS polling, accounts or logins, alerting, other clouds. AWS Config snapshots are next. SARIF output has no source file locations, so tools that require them (such as GitHub code scanning) may reject it. The newer rules (TL-018 to TL-048) have only been tested on synthetic events. Rules are heuristics; a flag means "look at this", not "this is an attack".
+TrailLens reads CloudTrail files only. Not included: live AWS polling, accounts or logins, alerting, other clouds. SARIF output has no source file locations, so tools that require them (such as GitHub code scanning) may reject it. The newer rules (TL-018 to TL-063) have only been tested on synthetic events. Rules are heuristics; a flag means "look at this", not "this is an attack".
 
 MIT licensed.
