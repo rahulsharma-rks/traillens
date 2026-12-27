@@ -35,3 +35,12 @@ test("the vendored js-yaml is the exact file from the installed npm package", ()
     `README should name js-yaml ${v}`,
   );
 });
+
+// The policy in the page makes Chrome fetch plain script tags one after another, which took seconds on a slow link.
+test("scripts are deferred so they download together, except the theme, which must run before the first paint", () => {
+  for (const page of ["index.html", "contact.html", "privacy.html", "thanks.html"]) {
+    const html = fs.readFileSync(path.join(__dirname, "..", "web", page), "utf8");
+    const plain = [...html.matchAll(/<script (?!defer )[^>]*src="([^"]+)"/g)].map((m) => m[1]);
+    assert.deepEqual(plain, ["theme.js"], page);
+  }
+});
