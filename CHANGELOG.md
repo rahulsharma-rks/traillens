@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+- The page loads faster, mostly on slow connections: scripts now download together instead of one after another.
+
 ## 0.3.0 (2026-12-26)
 
 ### Added

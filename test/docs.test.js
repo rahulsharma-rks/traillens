@@ -26,5 +26,5 @@ test("the version is the same everywhere it is written", () => {
   assert.equal(lock.version, v);
   assert.equal(lock.packages[""].version, v);
   assert.equal(/version: "([^"]+)"/.exec(read("web/config.js"))[1], v);
-  assert.equal(/^## (\S+)/m.exec(read("CHANGELOG.md"))[1], v);
+  assert.equal(/^## (\d\S*)/m.exec(read("CHANGELOG.md"))[1], v);
 });
